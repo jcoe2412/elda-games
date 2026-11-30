@@ -49,8 +49,16 @@
   /* A sea: a header row (A B C …) and a header column (1 2 3 …) around the squares */
   .grid { display: grid; gap: 2px; position: relative; }
   /* a boat: one drawing across its squares, under them (the squares over it are see-through) */
-  .hull { position: absolute; pointer-events: none; z-index: 0; }
-  .hull svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .hull { position: absolute; pointer-events: none; z-index: 2; }
+  /* a hit on a ship that is shown: over its picture */
+  .hitmark { position: absolute; z-index: 3; pointer-events: none; display: flex; align-items: center; justify-content: center;
+             font-weight: 900; line-height: 1; color: #ffe0d0; text-shadow: 0 0 6px #ff3b1f, 0 0 2px #ff3b1f;
+             background: radial-gradient(circle, rgba(255, 90, 40, .55) 0, rgba(255, 90, 40, 0) 68%); border-radius: 4px; }
+  .hitmark.last { box-shadow: inset 0 0 0 3px #ffd23f; }
+  .shippic { position: absolute; display: block; pointer-events: none; }
+  /* a sunk ship: rust, with an orange glow */
+  .shippic.sunk, .ships .row .mini img.sunk {
+    filter: sepia(1) saturate(2.6) hue-rotate(-28deg) brightness(.62) drop-shadow(0 0 2px #ff9a2e) drop-shadow(0 0 1px #ff9a2e); }
   .grid .lab { display: flex; align-items: center; justify-content: center; color: #9a9ac0; font-weight: 800; }
   .sq {
     position: relative; z-index: 1; border-radius: 4px;
@@ -58,16 +66,15 @@
     background-image: radial-gradient(circle at 30% 30%, #1a4a72 0, transparent 60%);
     display: flex; align-items: center; justify-content: center; font-weight: 900; line-height: 1;
   }
-  .sq.ship  { background: transparent; background-image: none; }
-  .sq.ship.hit { background: radial-gradient(circle, rgba(255, 90, 40, .6) 0, rgba(255, 90, 40, 0) 70%); color: #ffe0d0;
-                 text-shadow: 0 0 6px #ff3b1f; }
+  .sq.ship.hit { background: var(--sea); background-image: none; }
+  .sq.ship.hit::after { content: none; }
   .sq.miss::after { content: ""; width: 26%; height: 26%; border-radius: 50%; background: #cfe3ff; }
   .sq.sea   { background: var(--sea2); background-image: none; }
   .sq.sea::after { content: ""; width: 14%; height: 14%; border-radius: 50%; background: #4d6f94; }
   .sq.hit   { background: #5a1a1a; background-image: none; color: var(--hit); }
   .sq.hit::after { content: "✖"; }
   .sq.sunk  { color: #ffd2c4; }
-  .sq.cursor { outline: 4px solid #fff; outline-offset: 1px; z-index: 1; }
+  .sq.cursor { outline: 4px solid #fff; outline-offset: 1px; z-index: 4; }
   .sq.last  { box-shadow: inset 0 0 0 3px #ffd23f; }
 
   #target .lab { font-size: calc(var(--cell) * .42); }
@@ -85,7 +92,7 @@
   .ships { --mini: 1.75rem; }
   .ships .row { display: flex; gap: 3px; align-items: center; min-height: var(--mini); }
   .ships .row .mini { height: var(--mini); display: block; flex: none; }
-  .ships .row .mini svg { width: 100%; height: 100%; display: block; }
+  .ships .row .mini img { width: 100%; height: 100%; display: block; object-fit: contain; object-position: left center; }
   .ships .row.gone::after { content: "✔"; color: var(--green); font-weight: 900; margin-left: .4rem; }
   .legend { color: #9a9ac0; font-size: 1.1rem; line-height: 1.5; }
   .legend b { color: var(--text); }
@@ -375,74 +382,24 @@ $("title-el").textContent = T.title;
 $("enemy-ships-title").textContent = T.left;
 function setStatus(text, cls) { statusEl.textContent = text; statusEl.className = cls; }
 
-// The ships, seen from above, bow to the right (100 units a square, 100 wide); one standing up is the same drawing
-// turned. Each size has its own kind: 5 an aircraft carrier, 4 a battleship, 3 a cruiser and a submarine, 2 a
-// patrol boat. Afloat: navy greys; sunk: rust, with an orange edge.
-const PAL = {
-  afloat: { hull: "#7d8aa3", deck: "#a9b4c8", dark: "#3b4558", light: "#e3e8f0", edge: "#262e3d", sub: "#3a475c", mark: "#f4f6fa" },
-  sunk:   { hull: "#5b2a20", deck: "#7a3a2c", dark: "#3d1c16", light: "#b0614c", edge: "#ff9a2e", sub: "#4a2219", mark: "#d98a6a" },
-};
-// a gun turret at x, its barrels toward the bow (dir 1) or the stern (dir -1)
-const turret = (x, dir, c, r = 14) =>
-  `<rect x="${dir > 0 ? x : x - r - 16}" y="${50 - 7}" width="${r + 16}" height="4.5" rx="2" fill="${c.dark}"/>` +
-  `<rect x="${dir > 0 ? x : x - r - 16}" y="${50 + 2.5}" width="${r + 16}" height="4.5" rx="2" fill="${c.dark}"/>` +
-  `<circle cx="${x}" cy="50" r="${r}" fill="${c.deck}" stroke="${c.edge}" stroke-width="3"/>` +
-  `<circle cx="${x}" cy="50" r="${r * .45}" fill="${c.dark}"/>`;
-// the bridge: a block with a row of windows
-const bridge = (x, w, c) =>
-  `<rect x="${x - w / 2}" y="30" width="${w}" height="40" rx="6" fill="${c.light}" stroke="${c.edge}" stroke-width="3"/>` +
-  `<rect x="${x + w / 2 - 12}" y="36" width="7" height="28" rx="2" fill="${c.dark}" opacity=".75"/>` +
-  `<rect x="${x - w / 2 + 8}" y="42" width="${w - 26}" height="16" rx="3" fill="${c.deck}"/>`;
-const funnel = (x, c) =>
-  `<ellipse cx="${x}" cy="50" rx="13" ry="10" fill="${c.dark}" stroke="${c.edge}" stroke-width="3"/>` +
-  `<ellipse cx="${x}" cy="50" rx="6" ry="4.5" fill="#111"/>`;
-// a warship's hull: a squared stern, a long pointed bow; the deck a lighter band inside
-const warHull = (W, c) =>
-  `<path d="M6 16 L${W - 92} 12 Q${W - 26} 24 ${W - 3} 50 Q${W - 26} 76 ${W - 92} 88 L6 84 Q1 50 6 16 Z" fill="${c.hull}" stroke="${c.edge}" stroke-width="4"/>` +
-  `<path d="M14 28 L${W - 96} 25 Q${W - 44} 33 ${W - 22} 50 Q${W - 44} 67 ${W - 96} 75 L14 72 Q10 50 14 28 Z" fill="${c.deck}" opacity=".5"/>` +
-  `<line x1="18" y1="50" x2="${W - 40}" y2="50" stroke="${c.dark}" stroke-width="2" opacity=".35"/>`;
-
-const SHIP_DRAW = {
-  carrier(W, c) {
-    return `<path d="M4 12 L${W - 70} 8 Q${W - 18} 22 ${W - 3} 50 Q${W - 18} 78 ${W - 70} 92 L4 88 Q0 50 4 12 Z" fill="${c.hull}" stroke="${c.edge}" stroke-width="4"/>` +
-      `<path d="M10 18 L${W - 76} 15 Q${W - 30} 28 ${W - 14} 50 Q${W - 30} 72 ${W - 76} 85 L10 82 Z" fill="${c.dark}" opacity=".55"/>` +
-      `<line x1="24" y1="50" x2="${W - 40}" y2="50" stroke="${c.mark}" stroke-width="3" stroke-dasharray="16 12"/>` +
-      `<line x1="40" y1="74" x2="${W * .55}" y2="22" stroke="${c.mark}" stroke-width="2.5" opacity=".7"/>` +
-      `<line x1="12" y1="24" x2="12" y2="76" stroke="${c.mark}" stroke-width="3"/>` +
-      `<rect x="${W * .6}" y="76" width="70" height="14" rx="3" fill="${c.light}" stroke="${c.edge}" stroke-width="2.5"/>` +
-      `<rect x="${W * .6 + 20}" y="72" width="14" height="10" rx="2" fill="${c.dark}"/>` +
-      // two aircraft parked on the deck
-      [W * .22, W * .36].map(x => `<g transform="translate(${x} 30)" fill="${c.light}">` +
-        `<rect x="-3" y="-2" width="22" height="5" rx="2.5"/><rect x="5" y="-9" width="5" height="19" rx="2"/><rect x="-3" y="-5" width="3" height="11" rx="1"/></g>`).join("");
-  },
-  battleship(W, c) {
-    return warHull(W, c) + turret(W - 118, 1, c, 15) + turret(W - 170, 1, c, 15) + bridge(W * .45, 64, c) +
-      funnel(W * .32, c) + turret(68, -1, c, 15);
-  },
-  cruiser(W, c) {
-    return warHull(W, c) + turret(W - 112, 1, c, 13) + bridge(W * .46, 56, c) + funnel(W * .3, c) + turret(56, -1, c, 13);
-  },
-  submarine(W, c) {
-    return `<path d="M8 50 Q10 26 70 24 L${W - 70} 24 Q${W - 4} 28 ${W - 4} 50 Q${W - 4} 72 ${W - 70} 76 L70 76 Q10 74 8 50 Z" fill="${c.sub}" stroke="${c.edge}" stroke-width="4"/>` +
-      `<line x1="30" y1="50" x2="${W - 30}" y2="50" stroke="${c.deck}" stroke-width="2" opacity=".35"/>` +
-      `<rect x="${W * .52}" y="38" width="62" height="24" rx="12" fill="${c.hull}" stroke="${c.edge}" stroke-width="3"/>` +
-      `<line x1="${W * .52 + 18}" y1="50" x2="${W * .52 + 50}" y2="50" stroke="${c.dark}" stroke-width="4" stroke-linecap="round"/>` +
-      `<path d="M8 50 L0 36 M8 50 L0 64" stroke="${c.edge}" stroke-width="4" stroke-linecap="round"/>`;
-  },
-  patrol(W, c) {
-    return `<path d="M8 20 L${W - 70} 16 Q${W - 18} 28 ${W - 3} 50 Q${W - 18} 72 ${W - 70} 84 L8 80 Q2 50 8 20 Z" fill="${c.hull}" stroke="${c.edge}" stroke-width="4"/>` +
-      `<path d="M16 32 L${W - 76} 29 Q${W - 36} 37 ${W - 20} 50 Q${W - 36} 63 ${W - 76} 71 L16 68 Z" fill="${c.deck}" opacity=".5"/>` +
-      bridge(W * .42, 46, c) + turret(W - 62, 1, c, 10);
-  },
-};
+// The ships: pictures seen from straight above, bow to the right (made with Google Gemini, background cut out:
+// ships/<kind>.webp). Each size has its own kind: 5 an aircraft carrier, 4 a battleship, 3 a cruiser and a
+// submarine, 2 a patrol boat. A sunk one is tinted rust (.sunk).
 const KINDS = N === 10 ? ["carrier", "battleship", "cruiser", "submarine", "patrol"] : ["battleship", "cruiser", "submarine", "patrol"];
+const ASPECT = { carrier: 3.855, battleship: 5.289, cruiser: 5.614, submarine: 6.882, patrol: 5.47 };   // length : width
 
-function hullSvg(kind, len, vertical, sunkShip) {
-  const W = 100 * len, c = sunkShip ? PAL.sunk : PAL.afloat;
-  const body = (SHIP_DRAW[kind] || SHIP_DRAW.cruiser)(W, c);
-  return vertical
-    ? `<svg viewBox="0 0 100 ${W}" preserveAspectRatio="none"><g transform="translate(100 0) rotate(90)">${body}</g></svg>`
-    : `<svg viewBox="0 0 ${W} 100" preserveAspectRatio="none">${body}</svg>`;
+// a ship's picture inside a box of w × h pixels (its squares): as long as the box, as wide as its own proportions
+// allow (a little stretched or squeezed to stay between half and nearly all of a square); one standing up is turned
+function shipPicture(kind, vertical, sunkShip, w, h) {
+  const along = vertical ? h : w, across = vertical ? w : h;
+  const len = along * .97, wid = Math.max(across * .5, Math.min(across * .94, len / (ASPECT[kind] || 5.5)));
+  const img = document.createElement("img");
+  img.src = `ships/${kind}.webp`; img.alt = ""; img.draggable = false;
+  img.className = "shippic" + (sunkShip ? " sunk" : "");
+  img.style.width = len + "px"; img.style.height = wid + "px";
+  img.style.left = (w - len) / 2 + "px"; img.style.top = (h - wid) / 2 + "px";
+  if (vertical) img.style.transform = "rotate(90deg)";
+  return img;
 }
 
 function drawGrid(el, side, opts) {
@@ -474,11 +431,20 @@ function drawGrid(el, side, opts) {
     const a = sqs[Math.min(...s.cells)], b = sqs[Math.max(...s.cells)];
     const h = document.createElement("div");
     h.className = "hull";
+    const w = b.offsetLeft + b.offsetWidth - a.offsetLeft, hh = b.offsetTop + b.offsetHeight - a.offsetTop;
     h.style.left = a.offsetLeft + "px"; h.style.top = a.offsetTop + "px";
-    h.style.width = (b.offsetLeft + b.offsetWidth - a.offsetLeft) + "px";
-    h.style.height = (b.offsetTop + b.offsetHeight - a.offsetTop) + "px";
-    h.innerHTML = hullSvg(s.kind, s.cells.length, s.cells[1] - s.cells[0] === N, sunk(s));
+    h.style.width = w + "px"; h.style.height = hh + "px";
+    h.appendChild(shipPicture(s.kind, s.cells[1] - s.cells[0] === N, sunk(s), w, hh));
     el.appendChild(h);
+    s.hits.forEach(c => {
+      const q = sqs[c], m = document.createElement("div");
+      m.className = "hitmark" + (opts.last === c ? " last" : "");
+      m.textContent = "✖";
+      m.style.left = q.offsetLeft + "px"; m.style.top = q.offsetTop + "px";
+      m.style.width = q.offsetWidth + "px"; m.style.height = q.offsetHeight + "px";
+      m.style.fontSize = (q.offsetHeight * .55) + "px";
+      el.appendChild(m);
+    });
   });
 }
 
@@ -500,7 +466,10 @@ function render() {
     const mini = document.createElement("span");
     mini.className = "mini";
     mini.style.width = `calc(var(--mini) * ${s.cells.length})`;
-    mini.innerHTML = hullSvg(s.kind, s.cells.length, false, sunk(s));
+    const pic = document.createElement("img");
+    pic.src = `ships/${s.kind}.webp`; pic.alt = ""; pic.draggable = false;
+    pic.className = sunk(s) ? "sunk" : "";
+    mini.appendChild(pic);
     row.appendChild(mini);
     box.appendChild(row);
   });

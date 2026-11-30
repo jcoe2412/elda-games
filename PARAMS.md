@@ -140,7 +140,9 @@ only what needs changing is changed.
 ### Naval Battle-specific behaviour
 
 Sink the computer's hidden fleet before it sinks yours. A miss passes the turn; a hit (or a sunk
-ship) lets the same side fire again — the computer too. Ships are drawn as boats. Ships never touch
+ship) lets the same side fire again — the computer too. The ships are pictures seen from above
+(`naval/ships/*.webp`, made with Google Gemini, background cut out): an aircraft carrier (5), a
+battleship (4), a cruiser and a submarine (3), a patrol boat (2). Ships never touch
 (not even by a corner), so the water around a sunk ship is marked at once. The fleet is placed at
 random and shown first with "Play" / "Another placement" (← → choose, OK confirms). Then ← → ↑ ↓
 aim at the computer's sea, OK fires; columns A–H (A–J) and rows 1–8 (1–10) name the squares, so
