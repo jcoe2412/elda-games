@@ -139,7 +139,8 @@ only what needs changing is changed.
 
 ### Naval Battle-specific behaviour
 
-Sink the computer's hidden fleet before it sinks yours, one shot each in turn. Ships never touch
+Sink the computer's hidden fleet before it sinks yours. A miss passes the turn; a hit (or a sunk
+ship) lets the same side fire again — the computer too. Ships are drawn as boats. Ships never touch
 (not even by a corner), so the water around a sunk ship is marked at once. The fleet is placed at
 random and shown first with "Play" / "Another placement" (← → choose, OK confirms). Then ← → ↑ ↓
 aim at the computer's sea, OK fires; columns A–H (A–J) and rows 1–8 (1–10) name the squares, so

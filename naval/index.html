@@ -47,21 +47,26 @@
   .panel-title { font-size: 1.2rem; font-weight: 800; color: #9a9ac0; margin-bottom: .3rem; text-align: center; }
 
   /* A sea: a header row (A B C …) and a header column (1 2 3 …) around the squares */
-  .grid { display: grid; gap: 2px; }
+  .grid { display: grid; gap: 2px; position: relative; }
+  /* a boat: one drawing across its squares, under them (the squares over it are see-through) */
+  .hull { position: absolute; pointer-events: none; z-index: 0; }
+  .hull svg { width: 100%; height: 100%; display: block; overflow: visible; }
   .grid .lab { display: flex; align-items: center; justify-content: center; color: #9a9ac0; font-weight: 800; }
   .sq {
-    position: relative; border-radius: 4px;
+    position: relative; z-index: 1; border-radius: 4px;
     background: var(--sea);
     background-image: radial-gradient(circle at 30% 30%, #1a4a72 0, transparent 60%);
     display: flex; align-items: center; justify-content: center; font-weight: 900; line-height: 1;
   }
-  .sq.ship  { background: var(--ship); background-image: none; }
+  .sq.ship  { background: transparent; background-image: none; }
+  .sq.ship.hit { background: radial-gradient(circle, rgba(255, 90, 40, .6) 0, rgba(255, 90, 40, 0) 70%); color: #ffe0d0;
+                 text-shadow: 0 0 6px #ff3b1f; }
   .sq.miss::after { content: ""; width: 26%; height: 26%; border-radius: 50%; background: #cfe3ff; }
   .sq.sea   { background: var(--sea2); background-image: none; }
   .sq.sea::after { content: ""; width: 14%; height: 14%; border-radius: 50%; background: #4d6f94; }
   .sq.hit   { background: #5a1a1a; background-image: none; color: var(--hit); }
   .sq.hit::after { content: "✖"; }
-  .sq.sunk  { background: #8a2a1a; color: #ffd2c4; box-shadow: inset 0 0 0 2px #ff9a2e; }
+  .sq.sunk  { color: #ffd2c4; }
   .sq.cursor { outline: 4px solid #fff; outline-offset: 1px; z-index: 1; }
   .sq.last  { box-shadow: inset 0 0 0 3px #ffd23f; }
 
@@ -138,7 +143,8 @@ const T = {
     aiSunk: c => `The computer sank your ship at ${c}!`, already: "Already fired there",
     youWin: "You sank the whole fleet! 🎉", youLose: "The computer sank your fleet", pressAgain: "Press any key for a new game",
     target: "The computer's sea", fleet: "Your fleet", left: "Its ships",
-    legend: "<b>← → ↑ ↓</b> aim<br><b>OK</b> fire", legendPlace: "<b>← →</b> choose<br><b>OK</b> confirm",
+    again: "— fire again!", aiAgain: "— it fires again…",
+    legend: "<b>← → ↑ ↓</b> aim<br><b>OK</b> fire<br>A hit: fire again", legendPlace: "<b>← →</b> choose<br><b>OK</b> confirm",
   },
   fr: {
     title: "Bataille navale", ready: "Voici votre flotte. Prêt ?", play: "▶ Jouer", another: "🔄 Autre placement",
@@ -148,7 +154,8 @@ const T = {
     aiSunk: c => `L'ordinateur a coulé votre bateau en ${c} !`, already: "Vous avez déjà tiré ici",
     youWin: "Vous avez coulé toute la flotte ! 🎉", youLose: "L'ordinateur a coulé votre flotte", pressAgain: "Appuyez sur une touche pour une nouvelle partie",
     target: "La mer de l'ordinateur", fleet: "Votre flotte", left: "Ses bateaux",
-    legend: "<b>← → ↑ ↓</b> viser<br><b>OK</b> tirer", legendPlace: "<b>← →</b> choisir<br><b>OK</b> valider",
+    again: "— rejouez !", aiAgain: "— il rejoue…",
+    legend: "<b>← → ↑ ↓</b> viser<br><b>OK</b> tirer<br>Touché : on rejoue", legendPlace: "<b>← →</b> choisir<br><b>OK</b> valider",
   },
   nl: {
     title: "Zeeslag", ready: "Dit is uw vloot. Klaar?", play: "▶ Spelen", another: "🔄 Andere opstelling",
@@ -158,7 +165,8 @@ const T = {
     aiSunk: c => `De computer liet uw schip op ${c} zinken!`, already: "Daar heeft u al geschoten",
     youWin: "U heeft de hele vloot laten zinken! 🎉", youLose: "De computer liet uw vloot zinken", pressAgain: "Druk een toets in voor een nieuw spel",
     target: "De zee van de computer", fleet: "Uw vloot", left: "Zijn schepen",
-    legend: "<b>← → ↑ ↓</b> mikken<br><b>OK</b> schieten", legendPlace: "<b>← →</b> kiezen<br><b>OK</b> bevestigen",
+    again: "— schiet nog eens!", aiAgain: "— hij schiet nog eens…",
+    legend: "<b>← → ↑ ↓</b> mikken<br><b>OK</b> schieten<br>Raak: nog eens", legendPlace: "<b>← →</b> kiezen<br><b>OK</b> bevestigen",
   },
 }[LANG];
 
@@ -168,21 +176,21 @@ const SPEECH_LANG = { en: "en-US", fr: "fr-FR", nl: "nl-NL" }[LANG];
 const TV = {
   en: { ready: "Here is your fleet. Press OK to play, or choose another placement.",
         start: "Your turn! The arrows aim, and OK fires.",
-        miss: "Miss.", hit: "Hit!", sunk: "Hit and sunk!",
-        aiMiss: c => `The computer fired at ${c}. Miss.`, aiHit: c => `The computer hit your ship at ${c}.`,
-        aiSunk: c => `The computer sank your ship at ${c}.`,
+        miss: "Miss.", hit: "Hit! Fire again.", sunk: "Hit and sunk! Fire again.",
+        aiMiss: c => `The computer fired at ${c}. Miss.`, aiHit: c => `The computer hit your ship at ${c}. It fires again.`,
+        aiSunk: c => `The computer sank your ship at ${c}. It fires again.`,
         youWin: "Well done! You sank the whole fleet!", youLose: "The computer sank your fleet.", pressAgain: "Press any key for a new game." },
   fr: { ready: "Voici votre flotte. Appuyez sur OK pour jouer, ou choisissez un autre placement.",
         start: "À vous ! Les flèches pour viser, et OK pour tirer.",
-        miss: "À l'eau.", hit: "Touché !", sunk: "Touché, coulé !",
-        aiMiss: c => `L'ordinateur a tiré en ${c}. À l'eau.`, aiHit: c => `L'ordinateur a touché votre bateau en ${c}.`,
-        aiSunk: c => `L'ordinateur a coulé votre bateau en ${c}.`,
+        miss: "À l'eau.", hit: "Touché ! Rejouez.", sunk: "Touché, coulé ! Rejouez.",
+        aiMiss: c => `L'ordinateur a tiré en ${c}. À l'eau.`, aiHit: c => `L'ordinateur a touché votre bateau en ${c}. Il rejoue.`,
+        aiSunk: c => `L'ordinateur a coulé votre bateau en ${c}. Il rejoue.`,
         youWin: "Bravo ! Vous avez coulé toute la flotte !", youLose: "L'ordinateur a coulé votre flotte.", pressAgain: "Appuyez sur une touche pour une nouvelle partie." },
   nl: { ready: "Dit is uw vloot. Druk op OK om te spelen, of kies een andere opstelling.",
         start: "Uw beurt! Met de pijltjes mikken, en OK om te schieten.",
-        miss: "Mis.", hit: "Raak!", sunk: "Raak en gezonken!",
-        aiMiss: c => `De computer schoot op ${c}. Mis.`, aiHit: c => `De computer raakte uw schip op ${c}.`,
-        aiSunk: c => `De computer liet uw schip op ${c} zinken.`,
+        miss: "Mis.", hit: "Raak! Schiet nog eens.", sunk: "Raak en gezonken! Schiet nog eens.",
+        aiMiss: c => `De computer schoot op ${c}. Mis.`, aiHit: c => `De computer raakte uw schip op ${c}. Hij schiet nog eens.`,
+        aiSunk: c => `De computer liet uw schip op ${c} zinken. Hij schiet nog eens.`,
         youWin: "Goed gedaan! U heeft de hele vloot laten zinken!", youLose: "De computer liet uw vloot zinken.", pressAgain: "Druk een toets in voor een nieuw spel." },
 }[LANG];
 
@@ -366,8 +374,29 @@ $("title-el").textContent = T.title;
 $("enemy-ships-title").textContent = T.left;
 function setStatus(text, cls) { statusEl.textContent = text; statusEl.className = cls; }
 
+// A boat seen from above, its length in squares: a rounded stern, a pointed bow, a deck, a cabin and a mast.
+// Drawn lengthwise (100 units a square, 100 wide); a boat standing up is the same drawing turned.
+function hullSvg(len, vertical, sunkShip) {
+  const W = 100 * len;
+  const hull = sunkShip ? "#5b2a20" : "#9aa6bd", deck = sunkShip ? "#3d1c16" : "#6f7b93",
+        cabin = sunkShip ? "#7a3a2c" : "#d7dde8", edge = sunkShip ? "#ff9a2e" : "#3d4659";
+  const cx = len >= 3 ? W / 2 : W * .38;
+  const fx = cx + (len >= 4 ? 82 : len === 3 ? 64 : 40);
+  const body = `<path d="M12 10 Q-4 50 12 90 L${W - 58} 92 Q${W - 10} 80 ${W - 2} 50 Q${W - 10} 20 ${W - 58} 8 Z" fill="${hull}" stroke="${edge}" stroke-width="5"/>
+    <path d="M22 24 L${W - 66} 22 Q${W - 30} 32 ${W - 22} 50 Q${W - 30} 68 ${W - 66} 78 L22 76 Q14 50 22 24 Z" fill="${deck}" opacity=".55"/>
+    <rect x="${cx - 30}" y="26" width="60" height="48" rx="9" fill="${cabin}" stroke="${edge}" stroke-width="3"/>
+    <rect x="${cx - 20}" y="36" width="10" height="10" rx="2" fill="${edge}" opacity=".7"/>
+    <rect x="${cx - 5}" y="36" width="10" height="10" rx="2" fill="${edge}" opacity=".7"/>
+    <rect x="${cx + 10}" y="36" width="10" height="10" rx="2" fill="${edge}" opacity=".7"/>
+    ${len >= 3 ? `<circle cx="${fx}" cy="50" r="13" fill="${edge}"/><circle cx="${fx}" cy="50" r="7" fill="${deck}"/>` : ""}`;
+  return vertical
+    ? `<svg viewBox="0 0 100 ${W}" preserveAspectRatio="none"><g transform="translate(100 0) rotate(90)">${body}</g></svg>`
+    : `<svg viewBox="0 0 ${W} 100" preserveAspectRatio="none">${body}</svg>`;
+}
+
 function drawGrid(el, side, opts) {
   el.innerHTML = "";
+  const sqs = [];
   el.appendChild(document.createElement("div"));
   for (let c = 0; c < N; c++) { const d = document.createElement("div"); d.className = "lab"; d.textContent = COLS[c]; el.appendChild(d); }
   for (let r = 0; r < N; r++) {
@@ -376,7 +405,7 @@ function drawGrid(el, side, opts) {
       const i = r * N + c, q = document.createElement("div");
       q.className = "sq";
       const s = shipAt(side, i), st = side.shots[i];
-      if (opts.showShips && s) q.classList.add("ship");
+      if (s && (opts.showShips || (opts.showSunk && sunk(s)))) q.classList.add("ship");
       if (st === 1) q.classList.add("miss");
       if (st === 3) q.classList.add("sea");
       if (st === 2) q.classList.add(sunk(s) ? "sunk" : "hit");
@@ -385,8 +414,21 @@ function drawGrid(el, side, opts) {
       if (opts.last === i) q.classList.add("last");
       if (opts.click) q.addEventListener("click", () => opts.click(i));
       el.appendChild(q);
+      sqs[i] = q;
     }
   }
+  // the boats shown here: one drawing each, from its first square to its last
+  side.ships.forEach(s => {
+    if (!(opts.showShips || (opts.showSunk && sunk(s)))) return;
+    const a = sqs[Math.min(...s.cells)], b = sqs[Math.max(...s.cells)];
+    const h = document.createElement("div");
+    h.className = "hull";
+    h.style.left = a.offsetLeft + "px"; h.style.top = a.offsetTop + "px";
+    h.style.width = (b.offsetLeft + b.offsetWidth - a.offsetLeft) + "px";
+    h.style.height = (b.offsetTop + b.offsetHeight - a.offsetTop) + "px";
+    h.innerHTML = hullSvg(s.cells.length, s.cells[1] - s.cells[0] === N, sunk(s));
+    el.appendChild(h);
+  });
 }
 
 function render() {
@@ -394,7 +436,7 @@ function render() {
   // while placing, the big sea shows your own fleet; then it is the computer's sea you fire at
   $("target-title").textContent = placing ? T.fleet : T.target;
   if (placing) drawGrid($("target"), mine, { showShips: true });
-  else drawGrid($("target"), enemy, { showShips: phase === "lost", cursor: phase === "play" ? cursor : -1, last: lastMine,
+  else drawGrid($("target"), enemy, { showShips: phase === "lost", showSunk: true, cursor: phase === "play" ? cursor : -1, last: lastMine,
                                        click: i => { if (phase === "play") { cursor = i; shoot(); } } });
   $("fleet-box").style.display = placing ? "none" : "";
   $("fleet-title").textContent = T.fleet;
@@ -444,10 +486,16 @@ function shoot() {
   if (!res) { playBump(); setStatus(T.already, "waiting"); setTimeout(() => { if (phase === "play") setStatus(T.yourTurn, "your-turn"); }, 1400); return; }
   lastMine = cursor;
   const c = name(cursor);
-  setStatus(T[res](c), res);
   ({ miss: playSplash, hit: playHit, sunk: playSunk })[res]();
+  if (allSunk(enemy)) { setStatus(T[res](c), res); speak(TV[res]); phase = "won"; render(); setTimeout(win, 700); return; }
+  if (res !== "miss") {                        // a hit: the same player fires again
+    setStatus(T[res](c) + " " + T.again, res);
+    speak(TV[res]);
+    render();
+    return;
+  }
+  setStatus(T[res](c), res);
   speak(TV[res]);
-  if (allSunk(enemy)) { phase = "won"; render(); setTimeout(win, 700); return; }
   phase = "ai";
   render();
   setTimeout(aiTurn, RESULT_MS);
@@ -462,11 +510,12 @@ function aiTurn() {
     lastAi = i;
     const c = name(i);
     const key = { miss: "aiMiss", hit: "aiHit", sunk: "aiSunk" }[res];
-    setStatus(T[key](c), res);
     ({ miss: playSplash, hit: playHit, sunk: playSunk })[res]();
+    if (allSunk(mine)) { setStatus(T[key](c), res); speak(TV[key](c)); phase = "lost"; render(); setTimeout(lose, 900); return; }
+    setStatus(T[key](c) + (res === "miss" ? "" : " " + T.aiAgain), res);
     speak(TV[key](c));
-    if (allSunk(mine)) { phase = "lost"; render(); setTimeout(lose, 900); return; }
     render();
+    if (res !== "miss") { setTimeout(aiTurn, RESULT_MS + 500); return; }   // a hit: the computer fires again
     setTimeout(() => { if (phase === "ai") { phase = "play"; setStatus(T.yourTurn, "your-turn"); render(); } }, RESULT_MS + 300);
   }, AI_AIM_MS);
 }
