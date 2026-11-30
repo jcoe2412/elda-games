@@ -249,6 +249,52 @@
           ]
         }
       ]
+    },
+    {
+      "id": "eights",
+      "label": {
+        "en": "Crazy Eights",
+        "fr": "Huit américain",
+        "nl": "Pesten"
+      },
+      "description": {
+        "en": "Get rid of your cards before the person at the TV: same suit or value; an 8 changes the suit",
+        "fr": "Débarrassez-vous de vos cartes avant la personne devant la TV : même symbole ou valeur ; un 8 change le symbole",
+        "nl": "Raak uw kaarten kwijt vóór de persoon voor de TV: zelfde teken of waarde; een 8 verandert het teken"
+      },
+      "thumbnail": "eights/thumbnail.svg",
+      "path": "online/eights/index.html",
+      "players": 2,
+      "sdk": 1,
+      "options": [
+        {
+          "param": "rules",
+          "label": {
+            "en": "Rules",
+            "fr": "Règles",
+            "nl": "Regels"
+          },
+          "default": "simple",
+          "choices": [
+            {
+              "value": "simple",
+              "label": {
+                "en": "Simple — same suit or value, 8 changes the suit",
+                "fr": "Simples — même symbole ou valeur, le 8 change le symbole",
+                "nl": "Eenvoudig — zelfde teken of waarde, de 8 verandert het teken"
+              }
+            },
+            {
+              "value": "special",
+              "label": {
+                "en": "With special cards — 2: draw two, jack: play again",
+                "fr": "Avec cartes spéciales — 2 : pioche deux, valet : rejoue",
+                "nl": "Met speciale kaarten — 2: twee trekken, boer: nog eens"
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

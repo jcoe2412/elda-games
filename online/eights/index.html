@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no"/>
+<title>Crazy Eights — online</title>
+<!-- Look & feel: the single-player Huit américain / Pesten (../../eights/index.html): the same green table, cards,
+     dimmed cards that can't be played, the Draw / Pass place at the end of the hand, the suit chooser for an 8.
+     Two players: the TV (host) deals and keeps the game; each sees only their own hand (the other's face down, the
+     card they are on raised), plays in turn. Added for two players only: whose turn it is (blue / orange), both
+     scores, a phone layout. -->
+<style>
+  :root {
+    --bg:      #0e0e1c;
+    --felt:    #0f4a33;
+    --felt2:   #0b3a28;
+    --green:   #22bb33;
+    --red:     #dd2200;
+    --yellow:  #ddaa00;
+    --dim:     #555;
+    --text:    #e0e0e0;
+    --p1: #4488ff; --p2: #ff6633;
+    --me: var(--p1); --opp: var(--p2);
+    --ch:      min(18vh, 12vw);
+    --cw:      calc(var(--ch) * .7);
+    --over:    0px;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; background: var(--bg); color: var(--text);
+    font-family: 'Segoe UI', Arial, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: manipulation;
+  }
+  #game { display: flex; flex-direction: column; align-items: center; gap: .4rem; padding: .3rem; width: 94vw; }
+  @media (min-aspect-ratio: 1/1) { #game { max-width: 80vw; } }
+  h1 { font-size: 2rem; font-weight: 900; letter-spacing: .06em; }
+  #status { font-size: 1.7rem; font-weight: 700; min-height: 2.2rem; text-align: center; transition: color .25s; }
+  #status.your-turn { color: var(--me); }
+  #status.waiting   { color: var(--yellow); }
+  #status.bad       { color: var(--red); }
+  #status.win       { color: var(--green); }
+  #status.lose      { color: var(--red); }
+
+  #table { width: 100%; display: flex; flex-direction: column; align-items: center; gap: .6rem;
+           background: radial-gradient(ellipse at center, var(--felt) 0, var(--felt2) 75%);
+           border-radius: 22px; border: 3px solid #1d5f44; padding: .5rem .7rem .8rem; }
+  #opp { display: flex; align-items: center; gap: 1rem; min-height: calc(var(--ch) * .5 + 10px); }
+  #opp-cards { display: flex; align-items: flex-end; }
+  #opp-cards .card { height: calc(var(--ch) * .5); width: calc(var(--ch) * .35); margin-left: calc(var(--ch) * -.22); transition: transform .12s; }
+  #opp-cards .card:first-child { margin-left: 0; }
+  #opp-cards .card.hover { transform: translateY(8px); outline: 3px dashed var(--opp); outline-offset: 1px; }
+  #opp-count { font-size: 1.2rem; font-weight: 800; color: #d8f0e2; }
+  #middle { display: flex; align-items: center; gap: 2rem; }
+  #pile, #top { height: var(--ch); width: var(--cw); }
+  #suit-ask { min-width: 8rem; font-size: 1.15rem; font-weight: 800; color: #d8f0e2; text-align: center; }
+  #suit-ask .big { font-size: 3rem; line-height: 1; display: block; }
+
+  .card { position: relative; border-radius: 10px; background: #fdfdf8; color: #1a1a1a;
+          box-shadow: 0 3px 8px rgba(0, 0, 0, .45); flex: none; font-weight: 800; }
+  .card.red { color: #d22b2b; }
+  .card .tl { position: absolute; left: 7%; top: 4%; text-align: center; line-height: .95; font-size: calc(var(--h) * .17); }
+  .card .tl i { display: block; font-style: normal; font-size: .85em; }
+  .card .br { position: absolute; right: 7%; bottom: 4%; transform: rotate(180deg); text-align: center; line-height: .95; font-size: calc(var(--h) * .17); }
+  .card .br i { display: block; font-style: normal; font-size: .85em; }
+  .card .mid { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--h) * .42); }
+  .card .mid.face { font-size: calc(var(--h) * .36); font-weight: 900; }
+  .card.back { background: repeating-linear-gradient(45deg, #2b3a8c 0 6px, #34479e 6px 12px); border: 4px solid #fdfdf8; }
+  .card.back::after { content: ""; position: absolute; inset: 12%; border: 2px solid rgba(255, 255, 255, .35); border-radius: 6px; }
+
+  #hand { display: flex; align-items: flex-end; justify-content: center; min-height: calc(var(--ch) + 20px); padding-top: 16px; max-width: 100%; }
+  #hand .card, #hand .slot { height: var(--ch); width: var(--cw); margin-left: calc(-1 * var(--over)); transition: transform .12s; cursor: pointer; }
+  #hand .card:first-child { margin-left: 0; }
+  #hand .card.no { filter: brightness(.62) saturate(.6); }
+  #hand .sel { transform: translateY(-14px); z-index: 2; outline: 5px solid #ffd23f; outline-offset: 2px;
+               box-shadow: 0 0 0 3px rgba(255, 210, 63, .45), 0 0 18px 6px rgba(255, 210, 63, .5); }
+  #hand .sel.armed { outline-color: var(--me); }
+  #hand .slot { margin-left: 1rem; border-radius: 10px; border: 3px dashed #d8f0e2; color: #d8f0e2; flex: none;
+                display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem;
+                font-size: 1.05rem; font-weight: 800; text-align: center; background: rgba(0, 0, 0, .18); }
+  #hand .slot b { font-size: 2rem; line-height: 1; }
+
+  #chooser { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0, 0, 0, .55); z-index: 10; }
+  #chooser.on { display: flex; }
+  #chooser .box { background: #1e1e40; border: 3px solid #6c63ff; border-radius: 18px; padding: 1.1rem 1.4rem; text-align: center; }
+  #chooser h2 { font-size: 1.6rem; margin-bottom: .7rem; }
+  #chooser .suits { display: flex; gap: .9rem; }
+  #chooser .s { width: 5.8rem; height: 5.8rem; border-radius: 14px; background: #fdfdf8; color: #1a1a1a; font-size: 3.6rem; line-height: 1;
+                display: flex; align-items: center; justify-content: center; border: 4px solid transparent; cursor: pointer; }
+  #chooser .s.red { color: #d22b2b; }
+  #chooser .s.sel { border-color: #ffd23f; box-shadow: 0 0 0 4px rgba(255, 210, 63, .5), 0 0 18px 6px rgba(255, 210, 63, .45); }
+
+  #meta { display: flex; gap: 1.4rem; flex-wrap: wrap; justify-content: center; color: #9a9ac0; font-size: 1rem; }
+  #meta .me { color: var(--me); font-weight: 800; }
+  #meta .opp { color: var(--opp); font-weight: 800; }
+  #again { font: inherit; font-size: 1.3rem; font-weight: 700; min-height: 48px; padding: .45rem 1.6rem;
+           border: 0; border-radius: 99px; background: var(--me); color: #fff; cursor: pointer; }
+  #again:disabled { background: #333; color: var(--dim); cursor: default; }
+  .hidden { display: none !important; }
+
+  @media (max-aspect-ratio: 1/1) {
+    :root { --ch: min(15vh, 24vw); }
+    h1 { font-size: 1.4rem; }
+    #status { font-size: 1.05rem; min-height: 1.5rem; }
+    #middle { gap: 1rem; }
+    #suit-ask { min-width: 5rem; font-size: .95rem; }
+    #suit-ask .big { font-size: 2.2rem; }
+    #opp-count { font-size: 1rem; }
+    #hand .slot { margin-left: .5rem; font-size: .85rem; }
+    #meta { font-size: .9rem; }
+    #chooser .s { width: 4.2rem; height: 4.2rem; font-size: 2.6rem; }
+  }
+</style>
+</head>
+<body>
+<div id="game">
+  <h1 id="title"></h1>
+  <div id="status" class="waiting"></div>
+  <div id="table">
+    <div id="opp"><div id="opp-cards"></div><div id="opp-count"></div></div>
+    <div id="middle">
+      <div class="card back" id="pile"></div>
+      <div id="top"></div>
+      <div id="suit-ask"></div>
+    </div>
+    <div id="hand"></div>
+  </div>
+  <div id="meta"><span id="players"></span><span id="keys"></span></div>
+  <button id="again" class="hidden"></button>
+</div>
+<div id="chooser"><div class="box"><h2 id="chooser-title"></h2><div class="suits" id="suits"></div></div></div>
+
+<script src="../elda-online.js"></script>
+<script>
+// ── i18n (en / fr / nl) — a suit is a "symbole" / "teken", never a "couleur" / "kleur" (read as red or black) ──
+const PARAMS = new URLSearchParams(location.search);
+const LANG = (() => {
+  const l = (PARAMS.get("lang") || "en").split(/[-_]/)[0].toLowerCase();
+  return ["fr", "nl"].includes(l) ? l : "en";
+})();
+const T = {
+  en: {
+    title: "Crazy Eights", yourTurn: "Your turn: same suit (♥ ♦ ♣ ♠) or same value", oppTurn: "Your opponent is playing…",
+    cantPlay: "That card doesn't fit — choose another, or draw", drawnPlayable: "It fits: play it, or pass",
+    oppPlays: "Your opponent plays", oppDraws: "Your opponent draws a card", oppPasses: "Your opponent passes",
+    oppEight: s => `Your opponent plays an 8 and asks for ${s}`, youDrew: "You drew a card",
+    twoForYou: "A 2: you draw two cards", twoForOpp: "A 2: your opponent draws two cards",
+    jackYou: "A jack: you play again", jackOpp: "A jack: your opponent plays again",
+    oneLeft: "One card left!", oppOne: "Your opponent has one card left!",
+    youWin: "You won! 🎉", youLose: "Your opponent won", draw: "Draw", pass: "Pass", askFor: "Asked:", chooseSuit: "Which suit do you ask for?",
+    oppCount: n => `${n} ${n === 1 ? "card" : "cards"}`,
+    again: "Play again", waitAgain: "Waiting for your opponent…", oppAgain: "Your opponent wants a rematch",
+    waitOpp: "Waiting for your opponent…", connecting: "Connecting…", lost: "Connection lost — waiting…",
+    oppLeft: "Your opponent left the game", me1: "You are blue", me2: "You are orange",
+    score: (m, o) => `<span class="me">You ${m}</span> – <span class="opp">${o} Opponent</span>`,
+    keys: "← → choose · OK play · ↓ draw", keysTouch: "Tap a card, tap again to play",
+    suits: { S: "spades", H: "hearts", D: "diamonds", C: "clubs" }, ranks: { 1: "A", 11: "J", 12: "Q", 13: "K" },
+  },
+  fr: {
+    title: "Huit américain", yourTurn: "À vous : même symbole (♥ ♦ ♣ ♠) ou même valeur", oppTurn: "Votre adversaire joue…",
+    cantPlay: "Cette carte ne va pas — choisissez-en une autre, ou piochez", drawnPlayable: "Elle va : jouez-la, ou passez",
+    oppPlays: "Votre adversaire joue", oppDraws: "Votre adversaire pioche une carte", oppPasses: "Votre adversaire passe",
+    oppEight: s => `Votre adversaire joue un 8 et demande ${s}`, youDrew: "Vous avez pioché une carte",
+    twoForYou: "Un 2 : vous piochez deux cartes", twoForOpp: "Un 2 : votre adversaire pioche deux cartes",
+    jackYou: "Un valet : vous rejouez", jackOpp: "Un valet : votre adversaire rejoue",
+    oneLeft: "Plus qu'une carte !", oppOne: "Votre adversaire n'a plus qu'une carte !",
+    youWin: "Vous avez gagné ! 🎉", youLose: "Votre adversaire a gagné", draw: "Piocher", pass: "Passer", askFor: "Demandé :", chooseSuit: "Quel symbole demandez-vous ?",
+    oppCount: n => `${n} ${n === 1 ? "carte" : "cartes"}`,
+    again: "Rejouer", waitAgain: "En attente de votre adversaire…", oppAgain: "Votre adversaire veut rejouer",
+    waitOpp: "En attente de votre adversaire…", connecting: "Connexion…", lost: "Connexion perdue — en attente…",
+    oppLeft: "Votre adversaire a quitté la partie", me1: "Vous êtes bleu", me2: "Vous êtes orange",
+    score: (m, o) => `<span class="me">Vous ${m}</span> – <span class="opp">${o} Adversaire</span>`,
+    keys: "← → choisir · OK jouer · ↓ piocher", keysTouch: "Touchez une carte, touchez-la encore pour la jouer",
+    suits: { S: "pique", H: "cœur", D: "carreau", C: "trèfle" }, ranks: { 1: "A", 11: "V", 12: "D", 13: "R" },
+  },
+  nl: {
+    title: "Pesten", yourTurn: "Uw beurt: zelfde teken (♥ ♦ ♣ ♠) of zelfde waarde", oppTurn: "Uw tegenstander speelt…",
+    cantPlay: "Die kaart past niet — kies een andere, of trek", drawnPlayable: "Ze past: speel ze, of pas",
+    oppPlays: "Uw tegenstander speelt", oppDraws: "Uw tegenstander trekt een kaart", oppPasses: "Uw tegenstander past",
+    oppEight: s => `Uw tegenstander speelt een 8 en vraagt ${s}`, youDrew: "U heeft een kaart getrokken",
+    twoForYou: "Een 2: u trekt twee kaarten", twoForOpp: "Een 2: uw tegenstander trekt twee kaarten",
+    jackYou: "Een boer: u speelt nog eens", jackOpp: "Een boer: uw tegenstander speelt nog eens",
+    oneLeft: "Nog één kaart!", oppOne: "Uw tegenstander heeft nog één kaart!",
+    youWin: "U heeft gewonnen! 🎉", youLose: "Uw tegenstander heeft gewonnen", draw: "Trekken", pass: "Passen", askFor: "Gevraagd:", chooseSuit: "Welk teken vraagt u?",
+    oppCount: n => `${n} ${n === 1 ? "kaart" : "kaarten"}`,
+    again: "Nog een keer", waitAgain: "Wachten op uw tegenstander…", oppAgain: "Uw tegenstander wil opnieuw spelen",
+    waitOpp: "Wachten op uw tegenstander…", connecting: "Verbinden…", lost: "Verbinding verbroken — wachten…",
+    oppLeft: "Uw tegenstander heeft het spel verlaten", me1: "U bent blauw", me2: "U bent oranje",
+    score: (m, o) => `<span class="me">U ${m}</span> – <span class="opp">${o} Tegenstander</span>`,
+    keys: "← → kiezen · OK spelen · ↓ trekken", keysTouch: "Tik een kaart aan, tik nogmaals om te spelen",
+    suits: { S: "schoppen", H: "harten", D: "ruiten", C: "klaveren" }, ranks: { 1: "A", 11: "B", 12: "V", 13: "H" },
+  },
+}[LANG];
+const SYM = { S: "♠", H: "♥", D: "♦", C: "♣" };
+const RED = s => s === "H" || s === "D";
+const SUITS = ["S", "H", "D", "C"];
+
+// ── Sound effects only: NO text-to-speech in online games (they run in video calls) ─
+let audioCtx = null;
+function beep(freq, type, dur, vol = 0.3, delay = 0) {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.connect(g); g.connect(audioCtx.destination); o.type = type; o.frequency.value = freq;
+    const t = audioCtx.currentTime + delay;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.start(t); o.stop(t + dur);
+  } catch (_) {}
+}
+const unlockAudio = () => { if (audioCtx && audioCtx.state === "suspended") audioCtx.resume(); };
+const playTick = () => beep(620, "sine", 0.04, 0.10);
+const playBump = () => beep(160, "sine", 0.10, 0.18);
+const playCard = () => { beep(900, "triangle", 0.05, 0.18); beep(500, "triangle", 0.06, 0.12, 0.04); };
+const playDraw = () => beep(380, "triangle", 0.08, 0.15);
+const playWin  = () => [[523,0],[659,.13],[784,.26],[1046,.40]].forEach(([f,d]) => beep(f,"sine",.28,.4,d));
+const playLose = () => [[392,0],[330,.18],[262,.36]].forEach(([f,d]) => beep(f,"sine",.3,.3,d));
+
+// ── RULES (pure) ───────────────────────────────────────────────────────────
+// ?rules=special on the HOST's address (the phone's choice, through EldaTV): a 2 makes the other draw two and miss
+// their turn, a jack plays again. Kept in the state (special): the guest follows it.
+const HAND = 7;
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const newDeck = () => shuffle(SUITS.flatMap(s => Array.from({ length: 13 }, (_, k) => ({ s, r: k + 1 }))));
+const same = (a, b) => !!a && !!b && a.s === b.s && a.r === b.r;
+const topOf = st => st.pile[st.pile.length - 1];
+const fitsIn = (st, c) => c.r === 8 || c.s === (st.suit || topOf(st).s) || c.r === topOf(st).r;
+function drawInto(st, p) {
+  if (!st.deck.length) { const keep = st.pile.pop(); st.deck = shuffle(st.pile); st.pile = [keep]; }
+  if (!st.deck.length) return null;
+  const c = st.deck.pop(); st.hands[p].push(c); return c;
+}
+function sortHand(h) { const o = { S: 0, H: 1, C: 2, D: 3 }; h.sort((a, b) => o[a.s] - o[b.s] || a.r - b.r); }
+
+// ── GAME STATE: the HOST owns it and publishes it whole ─────────────────────
+//   drawn: the player who just drew a card that fits (they play it or pass); last: what just happened
+const EPOCH = Math.random().toString(36).slice(2, 10);
+const SPECIAL_PARAM = PARAMS.get("rules") === "special";
+function newRound(starter, score, special) {
+  const st = { deck: newDeck(), pile: [], hands: { 1: [], 2: [] }, suit: null, special: !!special, turn: starter, starter,
+               drawn: 0, phase: "play", winner: 0, ply: 0, last: null,
+               score: score || { 1: 0, 2: 0 }, rematch: { 1: false, 2: false }, epoch: EPOCH, rev: 0 };
+  for (let k = 0; k < HAND; k++) { drawInto(st, 1); drawInto(st, 2); }
+  const i = st.deck.findIndex(c => c.r !== 8 && !(st.special && (c.r === 2 || c.r === 11)));
+  st.pile.push(st.deck.splice(i, 1)[0]);
+  sortHand(st.hands[1]); sortHand(st.hands[2]);
+  return st;
+}
+const isCard = c => !!c && SUITS.includes(c.s) && Number.isInteger(c.r) && c.r >= 1 && c.r <= 13;
+function validSnapshot(s) {
+  return !!s && Array.isArray(s.deck) && Array.isArray(s.pile) && s.pile.length >= 1 && !!s.hands
+    && Array.isArray(s.hands[1]) && Array.isArray(s.hands[2])
+    && s.deck.concat(s.pile, s.hands[1], s.hands[2]).every(isCard)
+    && s.deck.length + s.pile.length + s.hands[1].length + s.hands[2].length === 52
+    && (s.suit === null || SUITS.includes(s.suit)) && typeof s.special === "boolean"
+    && (s.turn === 1 || s.turn === 2) && (s.starter === 1 || s.starter === 2) && [0, 1, 2].includes(s.drawn)
+    && ["play", "over"].includes(s.phase) && [0, 1, 2].includes(s.winner) && Number.isInteger(s.ply)
+    && !!s.score && Number.isInteger(s.score[1]) && Number.isInteger(s.score[2]) && !!s.rematch && Number.isInteger(s.rev)
+    && (s.last === null || (!!s.last && (s.last.by === 1 || s.last.by === 2) && typeof s.last.a === "string"));
+}
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+let S = null, sess = null, me = 1;
+let sel = 0, chooseSel = 0, choosing = null;    // choosing: the 8 I am about to play (the suit to pick)
+let oppHover = null;                            // the card the opponent is on (its index, face down)
+let linked = false, everLinked = false, peerLeft = false;
+let pending = false, pendingRev = null, pendingToken = 0;
+let armed = null;
+let flash = null, flashTimer = null;
+const TOUCH = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+let lastFocusSent = 0, focusTimer = null;
+
+const $ = (id) => document.getElementById(id);
+$("title").textContent = T.title;
+$("keys").textContent = TOUCH ? T.keysTouch : T.keys;
+$("chooser-title").textContent = T.chooseSuit;
+const myHand = () => S ? S.hands[me] : [];
+const myTurn = () => !!S && linked && !peerLeft && S.phase === "play" && S.turn === me;
+const canPlay = () => myTurn() && !pending;
+const fits = c => !!S && fitsIn(S, c);
+function setStatus(text, cls) { $("status").textContent = text; $("status").className = cls; }
+function showFlash(text, cls) { flash = { text, cls }; render(); clearTimeout(flashTimer); flashTimer = setTimeout(() => { flash = null; render(); }, 1600); }
+
+// ── Drawing ────────────────────────────────────────────────────────────────
+const rankText = r => T.ranks[r] || String(r);
+function cardEl(c, h) {
+  const d = document.createElement("div");
+  d.className = "card" + (RED(c.s) ? " red" : "");
+  d.style.setProperty("--h", h);
+  const rk = rankText(c.r), sy = SYM[c.s];
+  d.innerHTML = `<div class="tl">${rk}<i>${sy}</i></div><div class="mid${c.r > 10 || c.r === 1 ? " face" : ""}">${c.r > 10 ? rk + sy : sy}</div><div class="br">${rk}<i>${sy}</i></div>`;
+  return d;
+}
+const backEl = () => { const d = document.createElement("div"); d.className = "card back"; return d; };
+
+function render() {
+  const H = getComputedStyle(document.documentElement).getPropertyValue("--ch").trim();
+  const oc = $("opp-cards"); oc.innerHTML = "";
+  const opp = S ? S.hands[3 - me] : [];
+  opp.forEach((_, i) => { const b = backEl(); if (S && S.turn !== me && oppHover === i) b.classList.add("hover"); oc.appendChild(b); });
+  $("opp-count").textContent = S ? T.oppCount(opp.length) : "";
+  const tp = $("top"); tp.innerHTML = "";
+  if (S) { const c = cardEl(topOf(S), H); c.style.height = "100%"; c.style.width = "100%"; tp.appendChild(c); }
+  $("suit-ask").innerHTML = S && S.suit ? `${T.askFor}<span class="big" style="color:${RED(S.suit) ? "#ff6b6b" : "#fff"}">${SYM[S.suit]}</span>${T.suits[S.suit]}` : "";
+  $("pile").style.visibility = S ? "visible" : "hidden";
+  // my hand, and the last place: draw (or pass, after drawing a card that fits)
+  const hand = $("hand"); hand.innerHTML = "";
+  const mine = myHand(), drawnMine = !!S && S.drawn === me;
+  if (sel > mine.length) sel = mine.length;
+  mine.forEach((c, i) => {
+    const d = cardEl(c, H);
+    if (canPlay()) {
+      if (!fits(c) || (drawnMine && i !== mine.length - 1)) d.classList.add("no");
+      if (i === sel) { d.classList.add("sel"); if (armed === i) d.classList.add("armed"); }
+    }
+    d.addEventListener("click", () => tap(i));
+    hand.appendChild(d);
+  });
+  if (S && S.phase === "play") {
+    const slot = document.createElement("div");
+    slot.className = "slot" + (canPlay() && sel === mine.length ? " sel" : "") + (armed === mine.length ? " armed" : "");
+    slot.innerHTML = drawnMine ? `<b>➜</b>${T.pass}` : `<b>⬇</b>${T.draw}`;
+    slot.addEventListener("click", () => tap(mine.length));
+    hand.appendChild(slot);
+  }
+  const cwPx = hand.firstElementChild ? hand.firstElementChild.offsetWidth : 0;
+  const room = hand.parentElement.clientWidth - 30, n = mine.length + 1;
+  const over = Math.max(0, (n * cwPx + 30 - room) / Math.max(1, mine.length - 1));
+  document.documentElement.style.setProperty("--over", Math.min(over, cwPx * .75) + "px");
+  // the suit chooser (an 8 of mine about to be played)
+  $("chooser").classList.toggle("on", !!choosing);
+  const su = $("suits"); su.innerHTML = "";
+  SUITS.forEach((s, i) => {
+    const b = document.createElement("div");
+    b.className = "s" + (RED(s) ? " red" : "") + (i === chooseSel ? " sel" : "");
+    b.textContent = SYM[s];
+    b.addEventListener("click", () => { unlockAudio(); chooseSel = i; ok(); });
+    su.appendChild(b);
+  });
+  $("players").innerHTML = (me === 1 ? T.me1 : T.me2) + (S ? " · " + T.score(S.score[me], S.score[3 - me]) : "");
+
+  let again = false, againText = T.again, againOff = false;
+  if (peerLeft)          setStatus(T.oppLeft, "lose");
+  else if (!linked)      setStatus(everLinked ? T.lost : (me === 1 ? T.waitOpp : T.connecting), "waiting");
+  else if (!S)           setStatus(T.connecting, "waiting");
+  else if (flash)        setStatus(flash.text, flash.cls);
+  else if (S.phase === "play") {
+    const L = S.last, myCards = mine.length, theirs = opp.length;
+    let text, cls;
+    if (S.turn === me) {
+      if (S.drawn === me) { text = T.drawnPlayable; cls = "your-turn"; }
+      else if (L && L.by !== me && L.fx === "two") { text = T.twoForYou; cls = "bad"; }
+      else if (L && L.by === me && L.fx === "two") { text = T.twoForOpp; cls = "your-turn"; }
+      else if (L && L.by === me && L.fx === "jack") { text = T.jackYou; cls = "your-turn"; }
+      else { text = T.yourTurn; cls = "your-turn"; }
+      if (myCards === 1) text += " — " + T.oneLeft;
+    } else {
+      if (L && L.by !== me && L.a === "play" && L.fx === "jack") text = T.jackOpp;
+      else if (L && L.by !== me && L.a === "play" && L.card && L.card.r === 8 && L.suit) text = T.oppEight(T.suits[L.suit]);
+      else if (L && L.by !== me && L.a === "draw") text = T.oppDraws;
+      else text = T.oppTurn;
+      cls = "waiting";
+      if (theirs === 1) text += " — " + T.oppOne;
+    }
+    setStatus(text, cls);
+  } else {
+    setStatus(S.winner === me ? T.youWin : T.youLose, S.winner === me ? "win" : "lose");
+    again = true;
+    if (S.rematch[me]) { againText = T.waitAgain; againOff = true; }
+    else if (S.rematch[3 - me]) againText = T.again + " — " + T.oppAgain;
+  }
+  $("again").classList.toggle("hidden", !again || peerLeft);
+  $("again").textContent = againText;
+  $("again").disabled = againOff;
+}
+
+// ── Live selection: the opponent sees which of my (face-down) cards I am on ──
+function sendFocus(force) {
+  if (!myTurn() || !sess) return;
+  clearTimeout(focusTimer);
+  const wait = force ? 0 : 60 - (Date.now() - lastFocusSent);
+  if (wait > 0) { focusTimer = setTimeout(() => sendFocus(true), wait); return; }
+  lastFocusSent = Date.now();
+  sess.send("focus", { i: sel, ply: S.ply });
+}
+
+// ── State changes: BOTH sides go through adopt() ────────────────────────────
+function adopt(next) {
+  const prev = S;
+  S = next;
+  if (pending && !(prev && prev.epoch === next.epoch && next.rev <= pendingRev)) pending = false;
+  armed = null; oppHover = null;
+  if (!prev || prev.epoch !== next.epoch || prev.turn !== next.turn || prev.ply !== next.ply) {
+    const h = next.hands[me];
+    if (next.drawn === me) sel = h.length - 1;
+    else if (next.turn === me) { const i = h.findIndex(c => fitsIn(next, c)); sel = i >= 0 ? i : h.length; }
+  }
+  render();
+  setTimeout(() => {
+    if (prev && prev.ply !== next.ply && next.last) (next.last.a === "play" ? playCard : playDraw)();
+    if (next.phase === "over" && (!prev || prev.phase !== "over")) setTimeout(next.winner === me ? playWin : playLose, 300);
+  }, 0);
+  if (myTurn()) sendFocus(true);
+}
+
+// ── HOST: applies the rules (publish first, ply guard, resync) ──────────────
+function hostCommit(next) {
+  next.epoch = EPOCH;
+  next.rev = (S && S.rev || 0) + 1;
+  sess.publishSnapshot(next);
+  adopt(next);
+}
+function hostResync() { if (!S) return; S.rev = (S.rev || 0) + 1; sess.publishSnapshot(S); }
+
+// piece's action: {a: "play", card, suit?} | {a: "draw"} | {a: "pass"}; false when refused
+function hostAct(piece, act, ply) {
+  if (!S || S.phase !== "play" || S.turn !== piece || !act || typeof act.a !== "string") return false;
+  if (ply !== undefined && ply !== S.ply) return false;
+  const next = clone(S), hand = next.hands[piece], other = 3 - piece;
+  if (act.a === "play") {
+    if (!isCard(act.card)) return false;
+    const i = hand.findIndex(c => same(c, act.card));
+    if (i < 0 || !fitsIn(S, act.card)) return false;
+    if (S.drawn === piece && i !== hand.length - 1) return false;        // after drawing: only the card drawn
+    hand.splice(i, 1);
+    next.pile.push(act.card);
+    next.suit = null; next.drawn = 0;
+    let fx = null;
+    if (act.card.r === 8 && hand.length) next.suit = SUITS.includes(act.suit) ? act.suit : act.card.s;
+    if (!hand.length) { next.phase = "over"; next.winner = piece; next.score[piece] += 1; }
+    else if (S.special && act.card.r === 2) { drawInto(next, other); drawInto(next, other); sortHand(next.hands[other]); fx = "two"; }
+    else if (S.special && act.card.r === 11) fx = "jack";
+    else next.turn = other;
+    next.last = { by: piece, a: "play", card: act.card, suit: next.suit, fx };
+  } else if (act.a === "draw") {
+    if (S.drawn === piece) return false;
+    const c = drawInto(next, piece);
+    if (c && fitsIn(next, c)) next.drawn = piece;                      // it fits: play it or pass
+    else { sortHand(hand); next.turn = other; }
+    next.last = { by: piece, a: "draw" };
+  } else if (act.a === "pass") {
+    if (S.drawn !== piece) return false;
+    next.drawn = 0; sortHand(hand); next.turn = other;
+    next.last = { by: piece, a: "pass" };
+  } else return false;
+  next.ply = S.ply + 1;
+  hostCommit(next);
+  return true;
+}
+function hostRematch(piece) {
+  if (!S || S.phase !== "over") return;
+  const next = clone(S);
+  next.rematch[piece] = true;
+  hostCommit(next.rematch[1] && next.rematch[2] ? newRound(3 - S.starter, next.score, S.special) : next);
+}
+
+// ── Local input ────────────────────────────────────────────────────────────
+function send(a) {
+  if (me === 1) { if (!hostAct(1, a)) playBump(); return; }
+  pending = true; pendingRev = S.rev;
+  const token = ++pendingToken;
+  sess.send("move", { ...a, ply: S.ply });
+  setTimeout(() => { if (pending && token === pendingToken) { pending = false; sess.send("sync"); render(); } }, 4000);
+  render();
+}
+function move(d) {
+  if (choosing) { chooseSel = (chooseSel + d + 4) % 4; playTick(); render(); return; }
+  if (!canPlay()) return;
+  const next = Math.max(0, Math.min(myHand().length, sel + d));
+  if (next === sel) { playBump(); return; }
+  sel = next; armed = null; playTick(); render(); sendFocus();
+}
+function ok() {
+  if (!S) return;
+  if (S.phase === "over") { requestRematch(); return; }
+  if (choosing) { const c = choosing; choosing = null; send({ a: "play", card: c, suit: SUITS[chooseSel] }); return; }
+  if (!canPlay()) return;
+  const mine = myHand();
+  if (sel === mine.length) { send({ a: S.drawn === me ? "pass" : "draw" }); return; }
+  const c = mine[sel];
+  if (S.drawn === me && sel !== mine.length - 1) { playBump(); showFlash(T.drawnPlayable, "bad"); return; }
+  if (!fits(c)) { playBump(); showFlash(T.cantPlay, "bad"); return; }
+  if (c.r === 8 && mine.length > 1) {                // an 8: which suit to ask for (the one I hold most of, first)
+    const counts = SUITS.map(s => mine.filter(x => x.s === s && !same(x, c)).length);
+    chooseSel = counts.indexOf(Math.max(...counts)); choosing = c; playTick(); render(); return;
+  }
+  send({ a: "play", card: c });
+}
+function drawKey() { if (canPlay() && !choosing) { sel = myHand().length; ok(); } }
+// touch: a first tap selects (the opponent sees which one), a second tap plays
+function tap(i) {
+  unlockAudio();
+  if (S && S.phase === "over") { requestRematch(); return; }
+  if (!canPlay() || choosing) return;
+  if (TOUCH && armed !== i) { sel = i; armed = i; playTick(); render(); sendFocus(); return; }
+  sel = i; ok();
+}
+function requestRematch() {
+  if (!S || S.phase !== "over" || peerLeft || !linked || S.rematch[me]) return;
+  me === 1 ? hostRematch(1) : sess.send("rematch");
+}
+$("again").addEventListener("click", () => { unlockAudio(); requestRematch(); });
+
+document.addEventListener("keydown", (e) => {
+  unlockAudio();
+  if (e.key === "Escape") { if (choosing) { choosing = null; render(); return; } sess.leave(); return; }
+  if (S && S.phase === "over") { if (!["Shift", "Control", "Alt", "Meta"].includes(e.key)) requestRematch(); return; }
+  switch (e.key) {
+    case "ArrowLeft":  e.preventDefault(); move(-1); break;
+    case "ArrowRight": e.preventDefault(); move(+1); break;
+    case "ArrowDown":  e.preventDefault(); drawKey(); break;
+    case "Enter":
+    case " ":          e.preventDefault(); ok(); break;
+  }
+});
+document.addEventListener("pointerdown", unlockAudio);
+window.addEventListener("resize", () => render());
+
+// ── Gamepad (and Elda's IR remote, which EldaTV presents as a gamepad) ─────────
+function eldaPad() {
+  const pads = [...(navigator.getGamepads?.() || [])].filter(p => p && p.connected);
+  if (pads.length <= 1) return pads[0] || null;
+  const n = Math.max(...pads.map(p => p.buttons.length));
+  return {
+    buttons: Array.from({ length: n }, (_, i) => ({ pressed: pads.some(p => p.buttons[i]?.pressed) })),
+    axes: [0, 1].map(a => pads.reduce((v, p) => Math.abs(p.axes[a] || 0) > Math.abs(v) ? p.axes[a] : v, 0)),
+  };
+}
+let gpPrev = [];
+function pollGamepad() {
+  const gp = eldaPad();
+  if (gp) {
+    const hit = (i) => gp.buttons[i]?.pressed && !gpPrev[i];
+    const L = hit(14) || (gp.axes[0] < -.5 && !gpPrev.axL), R = hit(15) || (gp.axes[0] > .5 && !gpPrev.axR);
+    const U = hit(12) || (gp.axes[1] < -.5 && !gpPrev.axU), D = hit(13) || (gp.axes[1] > .5 && !gpPrev.axD);
+    if (hit(1) || hit(9)) { if (choosing && hit(1)) { choosing = null; render(); } else sess.leave(); }
+    else if (S && S.phase === "over") { if (hit(0) || hit(2) || hit(3) || L || R || U || D) requestRematch(); }
+    else {
+      if (L) move(-1);
+      if (R) move(+1);
+      if (D) drawKey();
+      if (hit(0)) ok();
+    }
+    gpPrev = gp.buttons.map((b) => b.pressed);
+    gpPrev.axL = gp.axes[0] < -.5; gpPrev.axR = gp.axes[0] > .5;
+    gpPrev.axU = gp.axes[1] < -.5; gpPrev.axD = gp.axes[1] > .5;
+  }
+  requestAnimationFrame(pollGamepad);
+}
+requestAnimationFrame(pollGamepad);
+
+// ── The online session ─────────────────────────────────────────────────────
+sess = EldaOnline.connect({
+  getSnapshot: () => S,
+  onSnapshot: (snap) => {
+    if (!validSnapshot(snap)) return;
+    if (S && snap.epoch === S.epoch && snap.rev === S.rev) return;
+    if (S && snap.epoch === S.epoch && snap.rev < S.rev) return;
+    adopt(snap);
+  },
+  onMessage: (type, payload) => {
+    if (type === "focus") {
+      if (payload && Number.isInteger(payload.i) && S && payload.ply === S.ply && S.turn === 3 - me
+          && payload.i >= 0 && payload.i <= S.hands[3 - me].length) { oppHover = payload.i; render(); }
+      return;
+    }
+    if (me !== 1) return;
+    let accepted = true;
+    if (type === "move")    accepted = hostAct(2, payload, payload && payload.ply);
+    if (type === "rematch") hostRematch(2);
+    if (type === "sync" || !accepted) hostResync();
+  },
+  onLink: (status) => {
+    linked = status === "up";
+    if (linked) everLinked = true; else oppHover = null;
+    render();
+    if (linked) sendFocus(true);
+  },
+  onPeerJoined: () => sendFocus(true),
+  onPeerLeft: () => { peerLeft = true; choosing = null; render(); },
+});
+
+me = sess.role === "host" ? 1 : 2;
+document.documentElement.style.setProperty("--me",  me === 1 ? "var(--p1)" : "var(--p2)");
+document.documentElement.style.setProperty("--opp", me === 1 ? "var(--p2)" : "var(--p1)");
+if (me === 1) { S = newRound(1, null, SPECIAL_PARAM); const i = S.hands[1].findIndex(c => fitsIn(S, c)); sel = i >= 0 ? i : S.hands[1].length; }
+render();
+
+// ── Test-bench hooks (see online/DEVELOPING.md R33–R35) ────────────────────
+window.eldaDebugState = () => S;
+window.eldaDebugInvariant = (s) => {
+  if (!s || !s.hands) return null;
+  const all = s.deck.concat(s.pile, s.hands[1], s.hands[2]);
+  if (all.length !== 52) return "not 52 cards: " + all.length;
+  if (new Set(all.map(c => c.s + c.r)).size !== 52) return "a card twice";
+  if (s.phase === "over" && s.hands[s.winner].length) return "a winner with cards left";
+  if (s.phase === "play" && (!s.hands[1].length || !s.hands[2].length)) return "an empty hand while playing";
+  if (s.drawn && s.drawn !== s.turn) return "a drawn card waiting for the wrong player";
+  return null;
+};
+window.eldaDebugRandomInput = () => {
+  if (!S) return;
+  if (S.phase === "over") { requestRematch(); return; }
+  if (choosing) { chooseSel = Math.floor(Math.random() * 4); ok(); return; }
+  if (!canPlay()) return;
+  const mine = myHand();
+  if (S.drawn === me) { sel = Math.random() < .7 ? mine.length - 1 : mine.length; ok(); return; }
+  const okIdx = mine.map((c, i) => fits(c) ? i : -1).filter(i => i >= 0);
+  sel = okIdx.length && Math.random() < .85 ? okIdx[Math.floor(Math.random() * okIdx.length)] : mine.length;
+  ok();
+  if (choosing) { chooseSel = Math.floor(Math.random() * 4); ok(); }
+};
+</script>
+</body>
+</html>
