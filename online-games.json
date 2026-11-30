@@ -203,6 +203,52 @@
           ]
         }
       ]
+    },
+    {
+      "id": "naval",
+      "label": {
+        "en": "Naval Battle",
+        "fr": "Bataille navale",
+        "nl": "Zeeslag"
+      },
+      "description": {
+        "en": "Sink the fleet of the person at the TV before they sink yours; a hit fires again",
+        "fr": "Coulez la flotte de la personne devant la TV avant qu'elle ne coule la vôtre ; touché, on rejoue",
+        "nl": "Laat de vloot van de persoon voor de TV zinken voordat die de uwe laat zinken; raak, nog eens"
+      },
+      "thumbnail": "naval/thumbnail.svg",
+      "path": "online/naval/index.html",
+      "players": 2,
+      "sdk": 1,
+      "options": [
+        {
+          "param": "size",
+          "label": {
+            "en": "Size of the sea",
+            "fr": "Taille de la mer",
+            "nl": "Grootte van de zee"
+          },
+          "default": "8",
+          "choices": [
+            {
+              "value": "8",
+              "label": {
+                "en": "8 × 8, 4 ships (shorter)",
+                "fr": "8 × 8, 4 bateaux (plus court)",
+                "nl": "8 × 8, 4 schepen (korter)"
+              }
+            },
+            {
+              "value": "10",
+              "label": {
+                "en": "10 × 10, 5 ships (longer)",
+                "fr": "10 × 10, 5 bateaux (plus long)",
+                "nl": "10 × 10, 5 schepen (langer)"
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }
