@@ -57,7 +57,44 @@
       "fr": "Retournez deux cartes à la fois et retrouvez toutes les paires identiques. Un bon exercice pour la mémoire.",
       "nl": "Draai telkens twee kaarten om en vind alle gelijke paren. Een goede training voor uw geheugen."
     },
-    "thumbnail": "memory/thumbnail.svg"
+    "thumbnail": "memory/thumbnail.svg",
+    "options": [
+      {
+        "param": "pairs",
+        "label": {
+          "en": "Difficulty",
+          "fr": "Difficulté",
+          "nl": "Moeilijkheid"
+        },
+        "default": "6",
+        "choices": [
+          {
+            "value": "4",
+            "label": {
+              "en": "Easy — 4 pairs",
+              "fr": "Facile — 4 paires",
+              "nl": "Makkelijk — 4 paren"
+            }
+          },
+          {
+            "value": "6",
+            "label": {
+              "en": "Medium — 6 pairs",
+              "fr": "Moyen — 6 paires",
+              "nl": "Gemiddeld — 6 paren"
+            }
+          },
+          {
+            "value": "8",
+            "label": {
+              "en": "Hard — 8 pairs",
+              "fr": "Difficile — 8 paires",
+              "nl": "Moeilijk — 8 paren"
+            }
+          }
+        ]
+      }
+    ]
   },
   {
     "id": "breakout",
@@ -102,6 +139,62 @@
       "fr": "Une photo de la famille, découpée en morceaux et mélangée. Faites glisser les pièces avec les flèches jusqu'à ce que la photo soit complète.",
       "nl": "Een foto van de familie, in stukjes geknipt en door elkaar gehaald. Schuif de stukjes met de pijltjes tot de foto weer heel is."
     },
-    "thumbnail": "puzzle/thumbnail.svg"
+    "thumbnail": "puzzle/thumbnail.svg",
+    "options": [
+      {
+        "param": "size",
+        "label": {
+          "en": "Difficulty",
+          "fr": "Difficulté",
+          "nl": "Moeilijkheid"
+        },
+        "default": "3",
+        "choices": [
+          {
+            "value": "3",
+            "label": {
+              "en": "Easy — 3 × 3 (8 pieces)",
+              "fr": "Facile — 3 × 3 (8 pièces)",
+              "nl": "Makkelijk — 3 × 3 (8 stukjes)"
+            }
+          },
+          {
+            "value": "4",
+            "label": {
+              "en": "Hard — 4 × 4 (15 pieces)",
+              "fr": "Difficile — 4 × 4 (15 pièces)",
+              "nl": "Moeilijk — 4 × 4 (15 stukjes)"
+            }
+          }
+        ]
+      },
+      {
+        "param": "numbers",
+        "label": {
+          "en": "Numbers on the pieces",
+          "fr": "Numéros sur les pièces",
+          "nl": "Nummers op de stukjes"
+        },
+        "default": "1",
+        "choices": [
+          {
+            "value": "1",
+            "label": {
+              "en": "Shown",
+              "fr": "Affichés",
+              "nl": "Getoond"
+            }
+          },
+          {
+            "value": "0",
+            "label": {
+              "en": "Hidden",
+              "fr": "Cachés",
+              "nl": "Verborgen"
+            }
+          }
+        ]
+      }
+    ]
   }
 ]

@@ -6,6 +6,15 @@ query-string parameters. Parameters can be combined freely, e.g.:
 
     memory/index.html?lang=fr&voice=0&pairs=4
 
+## Choices made in the companion app (`options` in games.json)
+
+A game's `options` in `games.json` lists the parameters an admin can set for it in EldaRemote's
+Manage Games card (Device settings): `param` (the query-string name), `label` ({en, fr, nl}),
+`default`, and `choices` ([{value, label}]). EldaTV keeps the choices (config `games.options`,
+{game id: {param: value}}) and adds them to the game's address when it starts it; a value that
+is no longer among a game's choices is simply ignored by the game. Adding a choice to a game
+needs no change in EldaTV or EldaRemote: declare it here and read the parameter in the game.
+
 ---
 
 ## `lang` — Interface language
