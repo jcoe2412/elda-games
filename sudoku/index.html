@@ -50,7 +50,12 @@
   .c.zone  { background: #212150; }              /* the cursor's row, column and block */
   .c.same  { background: #33337a; }              /* the same digit as under the cursor */
   .c.bad   { background: #5a1a1a; color: #ff8a80; }
-  .c.cursor { outline: 4px solid #fff; outline-offset: -4px; z-index: 1; }
+  /* the current square: a filled square in a glowing yellow frame, over its neighbours */
+  .c.cursor { background: #4d44d6; color: #fff; z-index: 2;
+              outline: 5px solid #ffd23f; outline-offset: -1px;
+              box-shadow: 0 0 0 3px rgba(255, 210, 63, .45), 0 0 18px 6px rgba(255, 210, 63, .5); }
+  .c.cursor.given { color: #fff; }
+  .c.cursor.bad { background: #6a1f3a; color: #ffb3ad; }
   #board.won .c { background: #123a2a; }
 
   /* The digits to choose from: under the grid, once OK is pressed on a square */
