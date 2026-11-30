@@ -67,7 +67,44 @@
       "thumbnail": "memory/thumbnail.svg",
       "path": "online/memory/index.html",
       "players": 2,
-      "sdk": 1
+      "sdk": 1,
+      "options": [
+        {
+          "param": "pairs",
+          "label": {
+            "en": "Difficulty",
+            "fr": "Difficulté",
+            "nl": "Moeilijkheid"
+          },
+          "default": "6",
+          "choices": [
+            {
+              "value": "4",
+              "label": {
+                "en": "Easy — 4 pairs",
+                "fr": "Facile — 4 paires",
+                "nl": "Makkelijk — 4 paren"
+              }
+            },
+            {
+              "value": "6",
+              "label": {
+                "en": "Medium — 6 pairs",
+                "fr": "Moyen — 6 paires",
+                "nl": "Gemiddeld — 6 paren"
+              }
+            },
+            {
+              "value": "8",
+              "label": {
+                "en": "Hard — 8 pairs",
+                "fr": "Difficile — 8 paires",
+                "nl": "Moeilijk — 8 paren"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "simon-duel",
@@ -101,7 +138,71 @@
       "thumbnail": "code/thumbnail.svg",
       "path": "online/code/index.html",
       "players": 2,
-      "sdk": 1
+      "sdk": 1,
+      "options": [
+        {
+          "param": "size",
+          "label": {
+            "en": "Difficulty",
+            "fr": "Difficulté",
+            "nl": "Moeilijkheid"
+          },
+          "default": "4",
+          "choices": [
+            {
+              "value": "3",
+              "label": {
+                "en": "Easy — 3 colours to find",
+                "fr": "Facile — 3 couleurs à trouver",
+                "nl": "Makkelijk — 3 kleuren te vinden"
+              }
+            },
+            {
+              "value": "4",
+              "label": {
+                "en": "Medium — 4 colours to find",
+                "fr": "Moyen — 4 couleurs à trouver",
+                "nl": "Gemiddeld — 4 kleuren te vinden"
+              }
+            },
+            {
+              "value": "5",
+              "label": {
+                "en": "Hard — 5 colours to find",
+                "fr": "Difficile — 5 couleurs à trouver",
+                "nl": "Moeilijk — 5 kleuren te vinden"
+              }
+            }
+          ]
+        },
+        {
+          "param": "repeat",
+          "label": {
+            "en": "A colour can come back",
+            "fr": "Une couleur peut revenir",
+            "nl": "Een kleur kan terugkomen"
+          },
+          "default": "0",
+          "choices": [
+            {
+              "value": "0",
+              "label": {
+                "en": "No (easier)",
+                "fr": "Non (plus facile)",
+                "nl": "Nee (makkelijker)"
+              }
+            },
+            {
+              "value": "1",
+              "label": {
+                "en": "Yes",
+                "fr": "Oui",
+                "nl": "Ja"
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

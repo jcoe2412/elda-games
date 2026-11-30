@@ -49,6 +49,7 @@ The parent opens `<portal_url>/online/<id>/index.html?…` with:
 | `sid`  | session id (shared by both players) |
 | `lang` | `en` / `fr` / `nl` — see [`../PARAMS.md`](../PARAMS.md) |
 | `voice`| ignored — online games never use text-to-speech (see below) |
+| *the game's `options`* | the choices made on the phone when starting (see the manifest below), e.g. `pairs=4` — the **host** reads them; the guest takes them from the host's snapshot. An app or EldaTV that doesn't know about choices just omits them: always have a default |
 
 ## The SDK
 
@@ -133,6 +134,12 @@ s.leave();                 // ask the parent to end the session (Escape / quit)
   ]
 }
 ```
+
+Optional `options` — the choices the person on the phone makes before starting (a difficulty), in the same
+format as `games.json` (see [`../PARAMS.md`](../PARAMS.md)): `[{param, label{en,fr,nl}, default, choices:[{value,
+label}]}]`. The app shows them under the game, pre-set to the level chosen for the device in Manage Games, and
+sends them with the start; EldaTV adds them to the host's address (never `role`, `sid`, `lang`, `voice`, `mode`,
+`session`). Put whatever they change in the snapshot so the guest follows.
 
 `id` must match `^[a-z0-9_-]+$` and the folder name. `thumbnail` is a 4:3 picture of the game (a path relative to
 the repository root; SVG recommended, under 300 KB — see the [README](../README.md#thumbnail-and-description)); a game that

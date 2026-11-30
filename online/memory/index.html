@@ -64,8 +64,12 @@
     display: grid;
     gap: var(--gap);
     grid-template-columns: repeat(4, var(--cell));
-    grid-template-rows: repeat(3, var(--cell));
+    grid-template-rows: repeat(var(--rows, 3), var(--cell));
   }
+  /* 4, 6 or 8 pairs: 2, 3 or 4 rows; the cards grow as the rows shrink (the single-player sizes) */
+  html[data-rows="2"] { --rows: 2; --cell: min(20vh, 17vw); }
+  html[data-rows="3"] { --rows: 3; --cell: min(16vh, 13vw); }
+  html[data-rows="4"] { --rows: 4; --cell: min(13vh, 11vw); }
 
   /* Card flip */
   .card {
@@ -141,6 +145,9 @@
 
   @media (max-aspect-ratio: 1/1) {                       /* phone in portrait: the same, sized for the width */
     :root { --cell: min(calc((100vw - 48px) / 4), 15vh); --gap: 8px; }
+    html[data-rows="2"] { --cell: min(calc((100vw - 48px) / 4), 20vh); }
+    html[data-rows="3"] { --cell: min(calc((100vw - 48px) / 4), 15vh); }
+    html[data-rows="4"] { --cell: min(calc((100vw - 48px) / 4), 12vh); }
     h1 { font-size: 1.8rem; }
     #status { font-size: 1.3rem; min-height: 1.8rem; }
     #pairs-count { font-size: 1.2rem; }
@@ -211,9 +218,17 @@ const playWin     = () => [[523, 0], [659, .13], [784, .26], [1046, .40]].forEac
 const playLose    = () => { beep(200, "sawtooth", .35, .25, 0); beep(160, "sawtooth", .45, .25, .35); };
 const playDraw    = () => { beep(350, "sine", .2, .3, 0); beep(350, "sine", .2, .3, .28); };
 
-// ── The cards: the same six symbols, in a 4×3 grid, as the single-player game ──
-const SYMBOLS = ["⭐", "🌙", "🎵", "❤️", "🌺", "🍀"];
-const PAIRS = SYMBOLS.length, CARDS = 2 * PAIRS, COLS = 4, ROWS = CARDS / COLS;
+// ── The cards: the single-player game's symbols, 4 per row: ?pairs=4|6|8 (6 by default) ──
+// The HOST reads the number from its address (the app's choice, through EldaTV); the guest takes it from the
+// state (the length of its deck).
+const ALL_SYMBOLS = ["⭐", "🌙", "🎵", "❤️", "🌺", "🍀", "☀️", "🎯"];
+const COLS = 4;
+let PAIRS, CARDS, ROWS, SYMBOLS;
+function setPairs(p) {
+  PAIRS = p; CARDS = 2 * p; ROWS = CARDS / COLS; SYMBOLS = ALL_SYMBOLS.slice(0, p);
+  document.documentElement.dataset.rows = String(ROWS);
+}
+setPairs((() => { const v = parseInt(new URLSearchParams(location.search).get("pairs") || "6", 10); return [4, 6, 8].includes(v) ? v : 6; })());
 const RESOLVE_MATCH_MS = 900, RESOLVE_MISS_MS = 1700;      // how long the two cards stay visible before they resolve
 
 // ── GAME STATE: the HOST owns it and publishes it whole ────────────────────
@@ -231,9 +246,11 @@ function newRound(starter, score) {
            score: score || { 1: 0, 2: 0 }, rematch: { 1: false, 2: false }, epoch: EPOCH, rev: 0 };
 }
 function validSnapshot(s) {
-  const arr = (a, f) => Array.isArray(a) && a.length === CARDS && a.every(f);
-  return !!s && arr(s.sym, (v) => Number.isInteger(v) && v >= 0 && v < PAIRS) && arr(s.st, (v) => v === 0 || v === 1 || v === 2)
-    && arr(s.own, (v) => v === 0 || v === 1 || v === 2) && Array.isArray(s.up) && s.up.length <= 2 && s.up.every((i) => Number.isInteger(i) && i >= 0 && i < CARDS)
+  const n = s && Array.isArray(s.sym) ? s.sym.length : 0;          // the host's deck: 8, 12 or 16 cards
+  if (![8, 12, 16].includes(n)) return false;
+  const arr = (a, f) => Array.isArray(a) && a.length === n && a.every(f);
+  return !!s && arr(s.sym, (v) => Number.isInteger(v) && v >= 0 && v < n / 2) && arr(s.st, (v) => v === 0 || v === 1 || v === 2)
+    && arr(s.own, (v) => v === 0 || v === 1 || v === 2) && Array.isArray(s.up) && s.up.length <= 2 && s.up.every((i) => Number.isInteger(i) && i >= 0 && i < n)
     && (s.turn === 1 || s.turn === 2) && ["playing", "won", "draw"].includes(s.status) && Number.isInteger(s.ply) && s.pairs && s.score && s.rematch;
 }
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -255,9 +272,11 @@ const canPlay = () => myTurn() && !S.busy && !pending;
 // ── DOM: the cards are built once, so that flipping can animate ────────────
 const $ = (id) => document.getElementById(id);
 $("title-el").textContent = T.title;
-const cardEls = [];
+let cardEls = [];
 function buildBoard() {
   const board = $("board"); board.innerHTML = "";
+  cardEls = [];
+  cursor = Math.min(cursor, CARDS - 1);
   for (let i = 0; i < CARDS; i++) {
     const el = document.createElement("div"), inner = document.createElement("div"),
           cover = document.createElement("div"), face = document.createElement("div");
@@ -327,6 +346,7 @@ function sendFocus(force) {
 // ── State changes: BOTH sides funnel through adopt() ───────────────────────
 function adopt(next) {
   const prev = S;
+  if (next.sym.length !== CARDS) { setPairs(next.sym.length / 2); buildBoard(); }   // the guest: the host's deck size
   S = next;
   if (pending && !(prev && prev.epoch === next.epoch && next.rev <= pendingRev)) pending = false;
   armed = null; oppCur = null;
@@ -504,6 +524,7 @@ render();
 window.eldaDebugState = () => S;
 window.eldaDebugInvariant = (s) => {
   const count = {}; let matched = 0;
+  const CARDS = s.sym.length, PAIRS = CARDS / 2;
   for (let i = 0; i < CARDS; i++) { count[s.sym[i]] = (count[s.sym[i]] || 0) + 1; if (s.st[i] === 2) { matched++; if (s.own[i] !== 1 && s.own[i] !== 2) return "a matched card without an owner"; } }
   if (Object.values(count).some((n) => n !== 2) || Object.keys(count).length !== PAIRS) return "the symbols are not " + PAIRS + " exact pairs";
   if (s.up.length !== s.st.filter((v) => v === 1).length) return "the face-up list does not match the cards showing";

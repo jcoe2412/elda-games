@@ -209,16 +209,25 @@ const playTick = () => beep(620, 0.05, 0.14);
 const playBump = () => beep(160, 0.10, 0.18);
 
 // ── RULES (pure) ───────────────────────────────────────────────────────────
-// The single-player game's medium level: 4 spaces, 6 colours, no colour twice. 5 tries each, in turn.
-const SLOTS = 4, NCOL = 6, MAX_EACH = 5, MAX_TRIES = 2 * MAX_EACH;
-const COLOURS = [
+// As the single-player game: ?size=3|4|5 spaces (colours: two more), ?repeat=1 a colour may come back; the
+// medium level (4 spaces, 6 colours, no repeat) by default. The HOST reads them from its address (the app's
+// choice, through EldaTV) and puts them in the state: the guest takes them from there. 5 tries each, in turn.
+const MAX_EACH = 5, MAX_TRIES = 2 * MAX_EACH;
+const sizeParam = (() => { const v = parseInt(PARAMS.get("size") || "4", 10); return [3, 4, 5].includes(v) ? v : 4; })();
+let SLOTS = sizeParam, NCOL = SLOTS + 2, REPEAT = PARAMS.get("repeat") === "1";
+const ALL_COLOURS = [
   { bg: "#e5395a", fg: "#fff",    sym: "♥" },
   { bg: "#3b82f6", fg: "#fff",    sym: "●" },
   { bg: "#22bb55", fg: "#fff",    sym: "▲" },
   { bg: "#ffd23f", fg: "#3a2a00", sym: "★" },
   { bg: "#a259e6", fg: "#fff",    sym: "◆" },
   { bg: "#ff8a1f", fg: "#3a1a00", sym: "■" },
-].slice(0, NCOL);
+  { bg: "#22c7d6", fg: "#003a40", sym: "✚" },
+];
+let COLOURS = ALL_COLOURS.slice(0, NCOL);
+function setSize(slots, repeat) {
+  SLOTS = slots; NCOL = slots + 2; REPEAT = !!repeat; COLOURS = ALL_COLOURS.slice(0, NCOL);
+}
 
 function scoreOf(guess, secret) {
   let good = 0;
@@ -231,23 +240,28 @@ function scoreOf(guess, secret) {
   Object.keys(restG).forEach(c => { near += Math.min(restG[c], restS[c] || 0); });
   return { good, near };
 }
-const isCode = (a, allowEmpty) => Array.isArray(a) && a.length === SLOTS
-  && a.every(c => Number.isInteger(c) && c >= (allowEmpty ? -1 : 0) && c < NCOL);
+const isCodeOf = (a, slots, allowEmpty) => Array.isArray(a) && a.length === slots
+  && a.every(c => Number.isInteger(c) && c >= (allowEmpty ? -1 : 0) && c < slots + 2);
+const isCode = (a, allowEmpty) => isCodeOf(a, SLOTS, allowEmpty);
 
 // ── GAME STATE: the HOST owns it and publishes it whole ─────────────────────
 const EPOCH = Math.random().toString(36).slice(2, 10);
 function randomSecret() {
   const pool = [...Array(NCOL).keys()], s = [];
-  for (let i = 0; i < SLOTS; i++) s.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  for (let i = 0; i < SLOTS; i++) {
+    if (REPEAT) s.push(Math.floor(Math.random() * NCOL));
+    else s.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  }
   return s;
 }
 function newRound(starter, score) {
-  return { secret: randomSecret(), tries: [], turn: starter, starter, status: "playing", winner: 0, ply: 0,
+  return { slots: SLOTS, repeat: REPEAT, secret: randomSecret(), tries: [], turn: starter, starter, status: "playing", winner: 0, ply: 0,
            score: score || { 1: 0, 2: 0 }, rematch: { 1: false, 2: false }, epoch: EPOCH, rev: 0 };
 }
 function validSnapshot(s) {                                    // never trust the wire
-  return !!s && isCode(s.secret) && Array.isArray(s.tries) && s.tries.length <= MAX_TRIES
-    && s.tries.every(t => t && (t.by === 1 || t.by === 2) && isCode(t.guess)
+  return !!s && [3, 4, 5].includes(s.slots) && typeof s.repeat === "boolean"
+    && isCodeOf(s.secret, s.slots) && Array.isArray(s.tries) && s.tries.length <= MAX_TRIES
+    && s.tries.every(t => t && (t.by === 1 || t.by === 2) && isCodeOf(t.guess, s.slots)
                          && Number.isInteger(t.good) && Number.isInteger(t.near))
     && (s.turn === 1 || s.turn === 2) && (s.starter === 1 || s.starter === 2)
     && ["playing", "won", "draw"].includes(s.status) && [0, 1, 2].includes(s.winner)
@@ -387,12 +401,14 @@ function sendFocus(force) {
 // ── State changes: BOTH sides go through adopt() ────────────────────────────
 function adopt(next) {
   const prev = S;
+  const resized = next.slots !== SLOTS || next.repeat !== REPEAT;
+  if (resized) setSize(next.slots, next.repeat);             // the guest: the host's size, from its state
   S = next;
   if (pending && !(prev && prev.epoch === next.epoch && next.rev <= pendingRev)) pending = false;
   armed = false;
   const newRoundStarted = !prev || prev.epoch !== next.epoch || (prev.status !== "playing" && next.status === "playing")
     || next.tries.length < (prev ? prev.tries.length : 0);
-  if (newRoundStarted) { cur = Array(SLOTS).fill(-1); cursor = 0; oppCur = null; }
+  if (newRoundStarted || resized) { cur = Array(SLOTS).fill(-1); cursor = 0; oppCur = null; }
   else if (prev && next.tries.length > prev.tries.length) {
     // a try was made: my next one starts from the last try on the board (change only what needs changing)
     cur = next.tries[next.tries.length - 1].guess.slice(); cursor = 0; oppCur = null;
@@ -574,6 +590,7 @@ window.eldaDebugState = () => S;
 window.eldaDebugInvariant = (s) => {
   if (!s || !Array.isArray(s.tries)) return null;
   if (s.ply !== s.tries.length) return "ply " + s.ply + " != tries " + s.tries.length;
+  if (!s.repeat && new Set(s.secret).size !== s.secret.length) return "a colour twice in a code without repeats";
   for (let i = 0; i < s.tries.length; i++) {
     const t = s.tries[i];
     const sc = scoreOf(t.guess, s.secret);
