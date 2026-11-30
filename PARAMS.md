@@ -99,8 +99,8 @@ upright, at most 1024 px, a different one from the last); with no answer within 
 EldaTV, or the game opened outside Elda) it uses its own drawn countryside picture. The photo is
 cut to a square: the middle of a landscape photo, the upper part of a portrait one (faces).
 
-Made for the IR remote: only the arrows and OK. An arrow slides the piece beside the empty space
-into it (← moves the piece on the right of the space to the left, and so on); OK shows the whole
+Made for the IR remote: only the arrows and OK. An arrow moves the empty space that way (↑: the
+piece above it comes down into it, and so on); OK shows the whole
 photo for 3 s. The whole photo is shown before the pieces are mixed and stays beside the board.
 
 | Parameter | Value | Effect |

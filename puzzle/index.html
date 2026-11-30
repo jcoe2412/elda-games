@@ -142,7 +142,7 @@ const T = {
     pressAgain: "Press any key for another photo",
     model:      "The photo",
     moves:      n => `${n} ${n === 1 ? "move" : "moves"}`,
-    hint:       "↑ ↓ ← →  slide a piece into the empty space   OK  see the photo",
+    hint:       "↑ ↓ ← →  move the empty space   OK  see the photo",
   },
   fr: {
     title:      "Puzzle photo",
@@ -154,7 +154,7 @@ const T = {
     pressAgain: "Appuyez sur une touche pour une autre photo",
     model:      "La photo",
     moves:      n => `${n} ${n === 1 ? "coup" : "coups"}`,
-    hint:       "↑ ↓ ← →  glisser une pièce dans la case vide   OK  voir la photo",
+    hint:       "↑ ↓ ← →  déplacer la case vide   OK  voir la photo",
   },
   nl: {
     title:      "Fotopuzzel",
@@ -166,7 +166,7 @@ const T = {
     pressAgain: "Druk een toets in voor een andere foto",
     model:      "De foto",
     moves:      n => `${n} ${n === 1 ? "zet" : "zetten"}`,
-    hint:       "↑ ↓ ← →  een stukje naar het lege vak schuiven   OK  de foto zien",
+    hint:       "↑ ↓ ← →  het lege vak verplaatsen   OK  de foto zien",
   },
 }[LANG];
 
@@ -177,19 +177,19 @@ const SPEECH_LANG = { en: "en-US", fr: "fr-FR", nl: "nl-NL" }[LANG];
 const TV = {
   en: {
     look:       "Here is the photo. Look carefully!",
-    yourTurn:   "Put the photo back together! The arrows slide a piece into the empty space. Press OK to see the whole photo.",
+    yourTurn:   "Put the photo back together! The arrows move the empty space. Press OK to see the whole photo.",
     youWin:     "Well done! The photo is complete!",
     pressAgain: "Press any key for another photo.",
   },
   fr: {
     look:       "Voici la photo. Regardez bien !",
-    yourTurn:   "Remettez la photo en ordre ! Les flèches font glisser une pièce dans la case vide. Appuyez sur OK pour revoir la photo entière.",
+    yourTurn:   "Remettez la photo en ordre ! Les flèches déplacent la case vide. Appuyez sur OK pour revoir la photo entière.",
     youWin:     "Bravo ! La photo est complète !",
     pressAgain: "Appuyez sur une touche pour une autre photo.",
   },
   nl: {
     look:       "Hier is de foto. Kijk goed!",
-    yourTurn:   "Zet de foto weer in elkaar! De pijltjes schuiven een stukje naar het lege vak. Druk op OK om de hele foto te zien.",
+    yourTurn:   "Zet de foto weer in elkaar! De pijltjes verplaatsen het lege vak. Druk op OK om de hele foto te zien.",
     youWin:     "Goed gedaan! De foto is compleet!",
     pressAgain: "Druk een toets in voor een andere foto.",
   },
@@ -445,9 +445,9 @@ function resizeTiles() {
 
 const solved = () => board.every((p, i) => p === i);
 
-// ── Moves: an arrow pushes the piece beside the empty space into it ──────────
-// ← : the piece on the right of the empty space goes left; → : the one on its left; ↑ : the one below; ↓ : above.
-const FROM = { left: [0, 1], right: [0, -1], up: [1, 0], down: [-1, 0] };   // [row, col] offset from the empty space
+// ── Moves: an arrow moves the empty space that way (the piece there slides into it) ──────────
+// ↑ : the empty space goes up (the piece above it comes down), and so on — what players expected (2026-11-30)
+const FROM = { left: [0, -1], right: [0, 1], up: [-1, 0], down: [1, 0] };   // [row, col] offset from the empty space
 function sourceCell(dir) {
   const gap = board.indexOf(EMPTY), r = Math.floor(gap / N) + FROM[dir][0], c = gap % N + FROM[dir][1];
   return r >= 0 && r < N && c >= 0 && c < N ? r * N + c : -1;
