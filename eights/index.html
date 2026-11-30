@@ -115,7 +115,7 @@ const LANG = (() => {
 })();
 const T = {
   en: {
-    title: "Crazy Eights", yourTurn: "Your turn: same suit or same value", cantPlay: "That card doesn't fit — choose another, or draw",
+    title: "Crazy Eights", yourTurn: "Your turn: same suit (♥ ♦ ♣ ♠) or same value", cantPlay: "That card doesn't fit — choose another, or draw",
     drawn: "You drew a card", drawnPlayable: "It fits: play it, or pass", aiTurn: "The computer is playing…",
     aiPlays: "The computer plays", aiDraws: "The computer draws a card", aiEight: s => `The computer plays an 8 and asks for ${s}`,
     twoForYou: "A 2: you draw two cards", twoForIt: "A 2: the computer draws two cards", jackYou: "A jack: you play again", jackIt: "A jack: the computer plays again",
@@ -126,23 +126,23 @@ const T = {
     suits: { S: "spades", H: "hearts", D: "diamonds", C: "clubs" }, ranks: { 1: "A", 11: "J", 12: "Q", 13: "K" },
   },
   fr: {
-    title: "Huit américain", yourTurn: "À vous : même couleur ou même valeur", cantPlay: "Cette carte ne va pas — choisissez-en une autre, ou piochez",
+    title: "Huit américain", yourTurn: "À vous : même symbole (♥ ♦ ♣ ♠) ou même valeur", cantPlay: "Cette carte ne va pas — choisissez-en une autre, ou piochez",
     drawn: "Vous avez pioché une carte", drawnPlayable: "Elle va : jouez-la, ou passez", aiTurn: "L'ordinateur joue…",
     aiPlays: "L'ordinateur joue", aiDraws: "L'ordinateur pioche une carte", aiEight: s => `L'ordinateur joue un 8 et demande ${s}`,
     twoForYou: "Un 2 : vous piochez deux cartes", twoForIt: "Un 2 : l'ordinateur pioche deux cartes", jackYou: "Un valet : vous rejouez", jackIt: "Un valet : l'ordinateur rejoue",
     oneLeft: "Plus qu'une carte !", oppOne: "L'ordinateur n'a plus qu'une carte !", youWin: "Vous avez gagné ! 🎉", youLose: "L'ordinateur a gagné",
-    pressAgain: "Appuyez sur une touche pour une nouvelle partie", draw: "Piocher", pass: "Passer", askFor: "Demandé :", chooseSuit: "Quelle couleur demandez-vous ?",
+    pressAgain: "Appuyez sur une touche pour une nouvelle partie", draw: "Piocher", pass: "Passer", askFor: "Demandé :", chooseSuit: "Quel symbole demandez-vous ?",
     oppCount: n => `${n} ${n === 1 ? "carte" : "cartes"}`, score: (m, o) => `Vous <b>${m}</b> – <b>${o}</b> Ordinateur`,
     keys: "← → choisir · OK jouer · ↓ piocher",
     suits: { S: "pique", H: "cœur", D: "carreau", C: "trèfle" }, ranks: { 1: "A", 11: "V", 12: "D", 13: "R" },
   },
   nl: {
-    title: "Pesten", yourTurn: "Uw beurt: zelfde kleur of zelfde waarde", cantPlay: "Die kaart past niet — kies een andere, of trek",
+    title: "Pesten", yourTurn: "Uw beurt: zelfde teken (♥ ♦ ♣ ♠) of zelfde waarde", cantPlay: "Die kaart past niet — kies een andere, of trek",
     drawn: "U heeft een kaart getrokken", drawnPlayable: "Ze past: speel ze, of pas", aiTurn: "De computer speelt…",
     aiPlays: "De computer speelt", aiDraws: "De computer trekt een kaart", aiEight: s => `De computer speelt een 8 en vraagt ${s}`,
     twoForYou: "Een 2: u trekt twee kaarten", twoForIt: "Een 2: de computer trekt twee kaarten", jackYou: "Een boer: u speelt nog eens", jackIt: "Een boer: de computer speelt nog eens",
     oneLeft: "Nog één kaart!", oppOne: "De computer heeft nog één kaart!", youWin: "U heeft gewonnen! 🎉", youLose: "De computer heeft gewonnen",
-    pressAgain: "Druk een toets in voor een nieuw spel", draw: "Trekken", pass: "Passen", askFor: "Gevraagd:", chooseSuit: "Welke kleur vraagt u?",
+    pressAgain: "Druk een toets in voor een nieuw spel", draw: "Trekken", pass: "Passen", askFor: "Gevraagd:", chooseSuit: "Welk teken vraagt u?",
     oppCount: n => `${n} ${n === 1 ? "kaart" : "kaarten"}`, score: (m, o) => `U <b>${m}</b> – <b>${o}</b> Computer`,
     keys: "← → kiezen · OK spelen · ↓ trekken",
     suits: { S: "schoppen", H: "harten", D: "ruiten", C: "klaveren" }, ranks: { 1: "A", 11: "B", 12: "V", 13: "H" },
@@ -157,9 +157,9 @@ const SPEECH_LANG = { en: "en-US", fr: "fr-FR", nl: "nl-NL" }[LANG];
 const TV = {
   en: { start: "Play a card of the same suit or the same value. An eight can always be played and changes the suit. The arrows choose a card, OK plays it, and down draws.",
         oneLeft: "One card left!", youWin: "Well done, you won!", youLose: "The computer won.", pressAgain: "Press any key for a new game." },
-  fr: { start: "Jouez une carte de la même couleur ou de la même valeur. Un huit se joue toujours et change la couleur. Les flèches pour choisir une carte, OK pour la jouer, et bas pour piocher.",
+  fr: { start: "Jouez une carte du même symbole, cœur, carreau, trèfle ou pique, ou de la même valeur. Un huit se joue toujours et change le symbole. Les flèches pour choisir une carte, OK pour la jouer, et bas pour piocher.",
         oneLeft: "Plus qu'une carte !", youWin: "Bravo, vous avez gagné !", youLose: "L'ordinateur a gagné.", pressAgain: "Appuyez sur une touche pour une nouvelle partie." },
-  nl: { start: "Speel een kaart van dezelfde kleur of dezelfde waarde. Een acht mag altijd en verandert de kleur. Met de pijltjes een kaart kiezen, OK om te spelen, en omlaag om te trekken.",
+  nl: { start: "Speel een kaart met hetzelfde teken, harten, ruiten, klaveren of schoppen, of met dezelfde waarde. Een acht mag altijd en verandert het teken. Met de pijltjes een kaart kiezen, OK om te spelen, en omlaag om te trekken.",
         oneLeft: "Nog één kaart!", youWin: "Goed gedaan, u heeft gewonnen!", youLose: "De computer heeft gewonnen.", pressAgain: "Druk een toets in voor een nieuw spel." },
 }[LANG];
 let _voice = null, _ttsReady = false;

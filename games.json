@@ -584,8 +584,8 @@
     },
     "description": {
       "en": "Get rid of all your cards before the computer: play the same suit or value; an 8 changes the suit.",
-      "fr": "Débarrassez-vous de vos cartes avant l'ordinateur : même couleur ou même valeur ; un 8 change la couleur.",
-      "nl": "Raak al uw kaarten kwijt vóór de computer: zelfde kleur of waarde; een 8 verandert de kleur."
+      "fr": "Débarrassez-vous de vos cartes avant l'ordinateur : même symbole (♥ ♦ ♣ ♠) ou même valeur ; un 8 change le symbole.",
+      "nl": "Raak al uw kaarten kwijt vóór de computer: zelfde teken (♥ ♦ ♣ ♠) of waarde; een 8 verandert het teken."
     },
     "thumbnail": "eights/thumbnail.svg",
     "options": [
@@ -602,8 +602,8 @@
             "value": "simple",
             "label": {
               "en": "Simple — same suit or value, 8 changes the suit",
-              "fr": "Simples — même couleur ou valeur, le 8 change la couleur",
-              "nl": "Eenvoudig — zelfde kleur of waarde, de 8 verandert de kleur"
+              "fr": "Simples — même symbole ou valeur, le 8 change le symbole",
+              "nl": "Eenvoudig — zelfde teken of waarde, de 8 verandert het teken"
             }
           },
           {
