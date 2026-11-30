@@ -16,7 +16,7 @@
     --dim:     #555;
     --text:    #e0e0e0;
     /* the board: as big as the screen allows under the title and the status line */
-    --board:   min(64vh, 60vw);
+    --board:   min(57vh, 60vw);
   }
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
@@ -91,6 +91,7 @@
     pointer-events: none;
   }
   #board.showing #whole { opacity: 1; }
+  #board.instant #whole { transition: none; }      /* a new photo: shown at once, not faded in */
   #board.solved { border-color: var(--matched); box-shadow: 0 0 18px 5px #00c89755; }
 
   /* the model, beside the board */
@@ -101,6 +102,17 @@
     background-size: cover; background-position: center;
   }
   #model-label { color: var(--dim); font-size: 1.1rem; }
+
+  /* The choice under the board: this photo or another (start), continue or another (OK during a game) */
+  #choices { display: flex; gap: 1.2rem; min-height: 3.6rem; }
+  #choices.hidden { visibility: hidden; }
+  .choice {
+    font: inherit; font-size: 1.6rem; font-weight: 800; color: var(--text);
+    padding: .5rem 1.6rem; border-radius: 14px;
+    background: var(--face); border: 3px solid #333366;
+    cursor: pointer;
+  }
+  .choice.focused { border-color: var(--accent); box-shadow: 0 0 0 4px #6c63ff55; background: #2a2a5a; }
 
   #meta {
     display: flex; align-items: center; gap: 1.4rem;
@@ -116,6 +128,10 @@
   <div id="play">
     <div id="board" class="instant"><div id="gap"></div><div id="whole"></div></div>
     <div id="model-box"><div id="model"></div><span id="model-label"></span></div>
+  </div>
+  <div id="choices" class="hidden">
+    <button class="choice" id="choice-0" tabindex="-1"></button>
+    <button class="choice" id="choice-1" tabindex="-1"></button>
   </div>
   <div id="meta">
     <span id="moves"></span>
@@ -135,38 +151,50 @@ const T = {
   en: {
     title:      "Photo Puzzle",
     loading:    "One moment…",
-    look:       "Look carefully at the photo",
+    look:       "Play with this photo?",
     yourTurn:   "Put the photo back together",
     whole:      "The whole photo",
+    play:       "▶ Play",
+    goOn:       "▶ Continue",
+    another:    "🔄 Another photo",
+    hintChoose: "← →  choose   OK  confirm",
     youWin:     "Well done! 🎉",
     pressAgain: "Press any key for another photo",
     model:      "The photo",
     moves:      n => `${n} ${n === 1 ? "move" : "moves"}`,
-    hint:       "↑ ↓ ← →  move the empty space   OK  see the photo",
+    hint:       "↑ ↓ ← →  move the empty space   OK  the photo / another one",
   },
   fr: {
     title:      "Puzzle photo",
     loading:    "Un instant…",
-    look:       "Regardez bien la photo",
+    look:       "Jouer avec cette photo ?",
     yourTurn:   "Remettez la photo en ordre",
     whole:      "La photo entière",
+    play:       "▶ Jouer",
+    goOn:       "▶ Continuer",
+    another:    "🔄 Autre photo",
+    hintChoose: "← →  choisir   OK  valider",
     youWin:     "Bravo ! 🎉",
     pressAgain: "Appuyez sur une touche pour une autre photo",
     model:      "La photo",
     moves:      n => `${n} ${n === 1 ? "coup" : "coups"}`,
-    hint:       "↑ ↓ ← →  déplacer la case vide   OK  voir la photo",
+    hint:       "↑ ↓ ← →  déplacer la case vide   OK  la photo / une autre",
   },
   nl: {
     title:      "Fotopuzzel",
     loading:    "Een ogenblik…",
-    look:       "Kijk goed naar de foto",
+    look:       "Met deze foto spelen?",
     yourTurn:   "Zet de foto weer in elkaar",
     whole:      "De hele foto",
+    play:       "▶ Spelen",
+    goOn:       "▶ Verder",
+    another:    "🔄 Andere foto",
+    hintChoose: "← →  kiezen   OK  bevestigen",
     youWin:     "Goed gedaan! 🎉",
     pressAgain: "Druk een toets in voor een andere foto",
     model:      "De foto",
     moves:      n => `${n} ${n === 1 ? "zet" : "zetten"}`,
-    hint:       "↑ ↓ ← →  het lege vak verplaatsen   OK  de foto zien",
+    hint:       "↑ ↓ ← →  het lege vak verplaatsen   OK  de foto / een andere",
   },
 }[LANG];
 
@@ -176,20 +204,20 @@ const SPEECH_LANG = { en: "en-US", fr: "fr-FR", nl: "nl-NL" }[LANG];
 
 const TV = {
   en: {
-    look:       "Here is the photo. Look carefully!",
-    yourTurn:   "Put the photo back together! The arrows move the empty space. Press OK to see the whole photo.",
+    look:       "Here is the photo. Press OK to play with it, or choose another photo.",
+    yourTurn:   "Put the photo back together! The arrows move the empty space. Press OK to see the whole photo, or to take another one.",
     youWin:     "Well done! The photo is complete!",
     pressAgain: "Press any key for another photo.",
   },
   fr: {
-    look:       "Voici la photo. Regardez bien !",
-    yourTurn:   "Remettez la photo en ordre ! Les flèches déplacent la case vide. Appuyez sur OK pour revoir la photo entière.",
+    look:       "Voici la photo. Appuyez sur OK pour jouer avec, ou choisissez une autre photo.",
+    yourTurn:   "Remettez la photo en ordre ! Les flèches déplacent la case vide. Appuyez sur OK pour revoir la photo entière, ou en prendre une autre.",
     youWin:     "Bravo ! La photo est complète !",
     pressAgain: "Appuyez sur une touche pour une autre photo.",
   },
   nl: {
-    look:       "Hier is de foto. Kijk goed!",
-    yourTurn:   "Zet de foto weer in elkaar! De pijltjes verplaatsen het lege vak. Druk op OK om de hele foto te zien.",
+    look:       "Hier is de foto. Druk op OK om ermee te spelen, of kies een andere foto.",
+    yourTurn:   "Zet de foto weer in elkaar! De pijltjes verplaatsen het lege vak. Druk op OK om de hele foto te zien, of een andere te nemen.",
     youWin:     "Goed gedaan! De foto is compleet!",
     pressAgain: "Druk een toets in voor een andere foto.",
   },
@@ -381,16 +409,14 @@ function canvasUrl(c) {
 const N = (() => { const v = parseInt(PARAMS.get("size") || "3", 10); return [3, 4].includes(v) ? v : 3; })();
 const CELLS = N * N;
 const SHUFFLE_MOVES = { 3: 40, 4: 110 }[N];
-const LOOK_MS = 2600;                      // the whole photo shown before the pieces are mixed
-const PEEK_MS = 3000;                      // OK: the whole photo shown this long (or until the next key)
 
 // ── State ──────────────────────────────────────────────────────────────────
 let board    = [];      // board[cell] = the piece in that cell (piece i belongs in cell i), CELLS - 1 = empty
 let tiles    = [];      // the piece elements
 let moves    = 0;
-let phase    = "loading";   // loading | look | play | won
+let phase    = "loading";   // loading | look (this photo or another) | play | menu (OK in a game) | won
 let picUrl   = null;
-let peekTimer = null;
+let choice   = 0;           // the focused button under the board: 0 play / continue, 1 another photo
 const EMPTY  = CELLS - 1;
 
 // ── DOM ────────────────────────────────────────────────────────────────────
@@ -474,8 +500,8 @@ function shuffleBoard() {
 }
 
 function move(dir) {
+  if (phase === "look" || phase === "menu") { moveChoice(dir); return; }
   if (phase !== "play") return;
-  if (boardEl.classList.contains("showing")) { hidePeek(); return; }   // the first key only hides the photo
   if (!slide(dir)) { playBump(); return; }
   playSlide();
   moves++;
@@ -484,18 +510,52 @@ function move(dir) {
   if (solved()) setTimeout(win, 260);
 }
 
-function peek() {
+// ── The two buttons under the board: this photo / another (start), continue / another (OK during a game) ──
+const choicesEl = document.getElementById("choices");
+function showChoices(first) {
+  document.getElementById("choice-0").textContent = first;
+  document.getElementById("choice-1").textContent = T.another;
+  choice = 0;
+  renderChoice();
+  choicesEl.classList.remove("hidden");
+  document.getElementById("hint").textContent = T.hintChoose;
+}
+function hideChoices() {
+  choicesEl.classList.add("hidden");
+  document.getElementById("hint").textContent = T.hint;
+}
+function renderChoice() {
+  [0, 1].forEach(i => document.getElementById("choice-" + i).classList.toggle("focused", i === choice));
+}
+function moveChoice(dir) {
+  const next = dir === "left" || dir === "up" ? 0 : 1;
+  if (next !== choice) { choice = next; renderChoice(); playSlide(); }
+}
+function confirmChoice() {
+  if (choice === 1) { newGame(); return; }
+  if (phase === "look") startPlay();
+  else if (phase === "menu") resume();
+}
+[0, 1].forEach(i => document.getElementById("choice-" + i).addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (phase !== "look" && phase !== "menu") return;
+  choice = i; renderChoice(); confirmChoice();
+}));
+
+// OK: in a game, the whole photo and the two buttons; at the start or in that menu, the focused button
+function ok() {
+  if (phase === "look" || phase === "menu") { confirmChoice(); return; }
   if (phase !== "play") return;
-  if (boardEl.classList.contains("showing")) { hidePeek(); return; }
+  phase = "menu";
   boardEl.classList.add("showing");
   setStatus(T.whole, "look");
-  clearTimeout(peekTimer);
-  peekTimer = setTimeout(hidePeek, PEEK_MS);
+  showChoices(T.goOn);
 }
-function hidePeek() {
-  clearTimeout(peekTimer);
+function resume() {
+  phase = "play";
   boardEl.classList.remove("showing");
-  if (phase === "play") setStatus(T.yourTurn, "your-turn");
+  hideChoices();
+  setStatus(T.yourTurn, "your-turn");
 }
 
 // ── Game flow ──────────────────────────────────────────────────────────────
@@ -515,7 +575,7 @@ function win() {
 async function newGame() {
   ensureTTS();
   phase = "loading";
-  clearTimeout(peekTimer);
+  hideChoices();
   setStatus(T.loading, "idle");
   let canvas = null;
   try {
@@ -533,12 +593,16 @@ async function newGame() {
   board = [...Array(CELLS).keys()];
   buildTiles(); resizeTiles(); place();
 
-  // the whole photo first, then the pieces mixed (with their slide, so the change is seen)
+  // the whole photo first: played with, or another one taken (the two buttons under the board)
   phase = "look";
   setStatus(T.look, "look");
+  showChoices(T.play);
   speak(TV.look);
-  await new Promise(r => setTimeout(r, LOOK_MS));
-  if (phase !== "look") return;
+}
+
+// this photo chosen: the pieces mixed (with their slide, so the change is seen)
+function startPlay() {
+  hideChoices();
   shuffleBoard();
   boardEl.classList.remove("instant");
   boardEl.classList.remove("showing");
@@ -562,7 +626,7 @@ document.addEventListener("keydown", e => {
     case "ArrowUp":    e.preventDefault(); move("up");    break;
     case "ArrowDown":  e.preventDefault(); move("down");  break;
     case "Enter":
-    case " ":          e.preventDefault(); peek(); break;
+    case " ":          e.preventDefault(); ok(); break;
   }
 });
 
@@ -603,7 +667,7 @@ function pollGamepad() {
       if (hit(15) || (gp.axes[0] >  .5 && !_gpPrev.axR)) move("right");
       if (hit(12) || (gp.axes[1] < -.5 && !_gpPrev.axU)) move("up");
       if (hit(13) || (gp.axes[1] >  .5 && !_gpPrev.axD)) move("down");
-      if (hit(0)) peek();
+      if (hit(0)) ok();
     }
     _gpPrev = gp.buttons.map(b => b.pressed);
     _gpPrev.axL = gp.axes[0] < -.5;

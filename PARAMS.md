@@ -109,8 +109,10 @@ EldaTV, or the game opened outside Elda) it uses its own drawn countryside pictu
 cut to a square: the middle of a landscape photo, the upper part of a portrait one (faces).
 
 Made for the IR remote: only the arrows and OK. An arrow moves the empty space that way (↑: the
-piece above it comes down into it, and so on); OK shows the whole
-photo for 3 s. The whole photo is shown before the pieces are mixed and stays beside the board.
+piece above it comes down into it, and so on). The whole photo is shown first with two buttons,
+"Play" and "Another photo" (← → choose, OK confirms): nothing is mixed until the player chooses.
+During a game OK shows the whole photo again with "Continue" and "Another photo". The photo also
+stays beside the board.
 
 | Parameter | Value | Effect |
 |-----------|-------|--------|
