@@ -346,5 +346,49 @@
         ]
       }
     ]
+  },
+  {
+    "id": "sudoku",
+    "label": "Sudoku",
+    "labels": {
+      "en": "Sudoku",
+      "fr": "Sudoku",
+      "nl": "Sudoku"
+    },
+    "description": {
+      "en": "Fill in the grid so that each row, column and block holds every digit once. A fresh grid every time.",
+      "fr": "Remplissez la grille : chaque ligne, colonne et bloc contient une seule fois chaque chiffre. Une nouvelle grille à chaque fois.",
+      "nl": "Vul het rooster zo in dat elke rij, kolom en elk blok elk cijfer één keer bevat. Telkens een nieuw rooster."
+    },
+    "thumbnail": "sudoku/thumbnail.svg",
+    "options": [
+      {
+        "param": "size",
+        "label": {
+          "en": "Difficulty",
+          "fr": "Difficulté",
+          "nl": "Moeilijkheid"
+        },
+        "default": "6",
+        "choices": [
+          {
+            "value": "6",
+            "label": {
+              "en": "Easy — 6 × 6 grid",
+              "fr": "Facile — grille 6 × 6",
+              "nl": "Makkelijk — rooster 6 × 6"
+            }
+          },
+          {
+            "value": "9",
+            "label": {
+              "en": "Hard — 9 × 9 grid",
+              "fr": "Difficile — grille 9 × 9",
+              "nl": "Moeilijk — rooster 9 × 9"
+            }
+          }
+        ]
+      }
+    ]
   }
 ]

@@ -69,4 +69,5 @@ EldaRemote to add: see [`online/README.md`](online/README.md).
 - `puzzle/` (photo puzzle: the family's slideshow photos, through EldaTV)
 - `code/` (secret code: find the hidden colours)
 - `naval/` (naval battle against the computer)
+- `sudoku/` (6 × 6 or 9 × 9, a fresh grid each time)
 - `online/connect4/` (2-player, see above)

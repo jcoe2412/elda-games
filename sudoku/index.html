@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Sudoku</title>
+<style>
+  :root {
+    --bg:      #0e0e1c;
+    --cover:   #16163a;
+    --face:    #1e1e40;
+    --accent:  #6c63ff;
+    --green:   #22bb33;
+    --red:     #dd2200;
+    --dim:     #555;
+    --text:    #e0e0e0;
+    --mine:    #8fb8ff;
+    --cell:    min(9.6vh, 6.6vw);     /* 6 × 6; 9 × 9 sets a smaller one */
+  }
+  html.size9 { --cell: min(7vh, 4.9vw); }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; background: var(--bg); color: var(--text);
+    font-family: 'Segoe UI', Arial, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; user-select: none;
+  }
+  #game { display: flex; flex-direction: column; align-items: center; gap: .5rem; padding: .3rem; }
+  h1 { font-size: 2.4rem; font-weight: 900; letter-spacing: .06em; }
+  #status { font-size: 2rem; font-weight: 700; min-height: 2.5rem; text-align: center; letter-spacing: .02em; transition: color .25s; }
+  #status.your-turn { color: #4488ff; }
+  #status.bad       { color: var(--red); }
+  #status.win       { color: var(--green); }
+  #status.idle      { color: var(--dim); }
+
+  #main { display: flex; align-items: flex-start; gap: 2.2rem; }
+
+  /* The grid: thin lines between squares, thick ones between the blocks */
+  #board { display: grid; background: #9a9ac0; border: 4px solid #c9c9e6; border-radius: 6px; gap: 1px; }
+  .c {
+    width: var(--cell); height: var(--cell); background: var(--cover);
+    display: flex; align-items: center; justify-content: center;
+    font-size: calc(var(--cell) * .62); font-weight: 800; line-height: 1; cursor: pointer;
+    position: relative;
+  }
+  .c.bx { margin-left: 3px; }      /* the first square of a block, left edge */
+  .c.by { margin-top: 3px; }       /* ... top edge */
+  .c.given { color: #ffffff; }
+  .c.mine  { color: var(--mine); }
+  .c.zone  { background: #212150; }              /* the cursor's row, column and block */
+  .c.same  { background: #33337a; }              /* the same digit as under the cursor */
+  .c.bad   { background: #5a1a1a; color: #ff8a80; }
+  .c.cursor { outline: 4px solid #fff; outline-offset: -4px; z-index: 1; }
+  #board.won .c { background: #123a2a; }
+
+  /* The digits to choose from: under the grid, once OK is pressed on a square */
+  #picker { display: flex; gap: .45rem; min-height: calc(var(--cell) * .95 + 8px); align-items: center; }
+  #picker.hidden { visibility: hidden; }
+  .p {
+    font: inherit; width: calc(var(--cell) * .95); height: calc(var(--cell) * .95); border-radius: 10px;
+    font-size: calc(var(--cell) * .55); font-weight: 900; color: var(--text); cursor: pointer;
+    background: var(--face); border: 3px solid #333366;
+  }
+  .p.sel { border-color: var(--accent); background: #2a2a5a; box-shadow: 0 0 0 4px #6c63ff55; }
+  .p.full { opacity: .35; }        /* that digit is already everywhere it can be */
+
+  #side { display: flex; flex-direction: column; gap: 1rem; padding-top: .3rem; max-width: 16rem; }
+  .legend { color: #9a9ac0; font-size: 1.15rem; line-height: 1.55; }
+  .legend b { color: var(--text); }
+  #clock { font-size: 1.6rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+  #left { font-size: 1.15rem; color: #9a9ac0; }
+</style>
+</head>
+<body>
+<div id="game">
+  <h1 id="title-el"></h1>
+  <div id="status" class="idle"></div>
+  <div id="main">
+    <div id="board"></div>
+    <div id="side">
+      <div id="clock">0:00</div>
+      <div id="left"></div>
+      <div class="legend" id="rules"></div>
+      <div class="legend" id="keys"></div>
+    </div>
+  </div>
+  <div id="picker" class="hidden"></div>
+</div>
+
+<script>
+// ── i18n ──────────────────────────────────────────────────────────────────
+const PARAMS = new URLSearchParams(location.search);
+const LANG = (() => {
+  const l = (PARAMS.get("lang") || "en").split(/[-_]/)[0].toLowerCase();
+  return ["fr", "nl"].includes(l) ? l : "en";
+})();
+const T = {
+  en: {
+    title: "Sudoku", yourTurn: "Fill in the grid", pick: "Choose a digit", fixed: "This digit is part of the puzzle",
+    clash: "That digit is already in this row, column or block", youWin: t => `Well done! Grid complete in ${t} 🎉`,
+    pressAgain: "Press any key for a new grid", left: n => `${n} ${n === 1 ? "square" : "squares"} left`, erase: "✕",
+    rules: n => `Each <b>row</b>, <b>column</b> and <b>block</b> holds every digit from 1 to ${n} once.`,
+    keys: "<b>← → ↑ ↓</b> move<br><b>OK</b> choose a digit<br>in the list: <b>← →</b> then <b>OK</b>",
+  },
+  fr: {
+    title: "Sudoku", yourTurn: "Remplissez la grille", pick: "Choisissez un chiffre", fixed: "Ce chiffre fait partie de la grille",
+    clash: "Ce chiffre est déjà dans cette ligne, colonne ou bloc", youWin: t => `Bravo ! Grille terminée en ${t} 🎉`,
+    pressAgain: "Appuyez sur une touche pour une nouvelle grille", left: n => `Encore ${n} ${n === 1 ? "case" : "cases"}`, erase: "✕",
+    rules: n => `Chaque <b>ligne</b>, <b>colonne</b> et <b>bloc</b> contient une seule fois chaque chiffre de 1 à ${n}.`,
+    keys: "<b>← → ↑ ↓</b> se déplacer<br><b>OK</b> choisir un chiffre<br>dans la liste : <b>← →</b> puis <b>OK</b>",
+  },
+  nl: {
+    title: "Sudoku", yourTurn: "Vul het rooster in", pick: "Kies een cijfer", fixed: "Dit cijfer hoort bij de puzzel",
+    clash: "Dat cijfer staat al in deze rij, kolom of blok", youWin: t => `Goed gedaan! Rooster klaar in ${t} 🎉`,
+    pressAgain: "Druk een toets in voor een nieuw rooster", left: n => `Nog ${n} ${n === 1 ? "vakje" : "vakjes"}`, erase: "✕",
+    rules: n => `Elke <b>rij</b>, <b>kolom</b> en elk <b>blok</b> bevat elk cijfer van 1 tot ${n} één keer.`,
+    keys: "<b>← → ↑ ↓</b> bewegen<br><b>OK</b> een cijfer kiezen<br>in de lijst: <b>← →</b> dan <b>OK</b>",
+  },
+}[LANG];
+
+// ── Text-to-speech ────────────────────────────────────────────────────────
+const VOICE = PARAMS.get("voice") !== "0";
+const SPEECH_LANG = { en: "en-US", fr: "fr-FR", nl: "nl-NL" }[LANG];
+const TV = {
+  en: { start: n => `Fill in the grid: each row, column and block holds every digit from 1 to ${n} once. The arrows move, and OK lets you choose a digit.`,
+        youWin: "Well done! The grid is complete!", pressAgain: "Press any key for a new grid." },
+  fr: { start: n => `Remplissez la grille : chaque ligne, colonne et bloc contient une seule fois chaque chiffre de 1 à ${n}. Les flèches pour vous déplacer, et OK pour choisir un chiffre.`,
+        youWin: "Bravo ! La grille est complète !", pressAgain: "Appuyez sur une touche pour une nouvelle grille." },
+  nl: { start: n => `Vul het rooster in: elke rij, kolom en elk blok bevat elk cijfer van 1 tot ${n} één keer. Met de pijltjes bewegen, en OK om een cijfer te kiezen.`,
+        youWin: "Goed gedaan! Het rooster is klaar!", pressAgain: "Druk een toets in voor een nieuw rooster." },
+}[LANG];
+let _voice = null, _ttsReady = false;
+function _pickVoice() {
+  const vv = window.speechSynthesis.getVoices();
+  _voice = vv.find(v => v.lang === SPEECH_LANG && v.localService) || vv.find(v => v.lang.startsWith(LANG) && v.localService)
+        || vv.find(v => v.lang === SPEECH_LANG) || vv.find(v => v.lang.startsWith(LANG)) || null;
+}
+function ensureTTS() {
+  if (!VOICE || _ttsReady || !window.speechSynthesis) return;
+  _ttsReady = true;
+  if (window.speechSynthesis.getVoices().length) _pickVoice();
+  else window.speechSynthesis.addEventListener('voiceschanged', _pickVoice, { once: true });
+}
+// Inside EldaTV the TV speaks for the game: "elda_hello" → "elda_host" {speech}; "elda_speak" → "elda_spoken".
+const EldaHostSpeech = (() => {
+  let available = false, seq = 0;
+  const pending = new Map();
+  const settleAll = () => { pending.forEach(r => r()); pending.clear(); };
+  window.addEventListener("message", (e) => {
+    if (e.source !== window.parent || window.parent === window) return;
+    const d = e.data || {};
+    if (d.type === "elda_host" && d.speech) available = true;
+    else if (d.type === "elda_spoken" && pending.has(d.id)) { pending.get(d.id)(); pending.delete(d.id); }
+  });
+  if (window.parent !== window) window.parent.postMessage({ type: "elda_hello" }, "*");
+  function speak(text) {
+    settleAll();
+    const id = ++seq;
+    return new Promise(resolve => {
+      pending.set(id, resolve);
+      window.parent.postMessage({ type: "elda_speak", id, text }, "*");
+      setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve(); } }, 10000);
+    });
+  }
+  return { get available() { return available; }, speak };
+})();
+function speak(text) {
+  if (VOICE && EldaHostSpeech.available) return EldaHostSpeech.speak(text);
+  if (!VOICE || !window.speechSynthesis) return Promise.resolve();
+  window.speechSynthesis.cancel();
+  return new Promise(resolve => {
+    const u = new SpeechSynthesisUtterance(text);
+    if (_voice) u.voice = _voice;
+    u.lang = SPEECH_LANG; u.rate = 1.05; u.volume = 1.0;
+    u.onend = resolve; u.onerror = resolve;
+    window.speechSynthesis.speak(u);
+  });
+}
+
+// ── Audio ──────────────────────────────────────────────────────────────────
+let audioCtx = null;
+function getCtx() { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); return audioCtx; }
+function unlockAudio() { if (audioCtx?.state === "suspended") audioCtx.resume(); }
+function beep(freq, type, duration, volume = 0.35, startDelay = 0) {
+  try {
+    const ctx = getCtx(), osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = type; osc.frequency.value = freq;
+    const t = ctx.currentTime + startDelay;
+    gain.gain.setValueAtTime(volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    osc.start(t); osc.stop(t + duration);
+  } catch (_) {}
+}
+const playTick  = () => beep(620, "sine", 0.04, 0.10);
+const playBump  = () => beep(160, "sine", 0.10, 0.18);
+const playPlace = () => beep(700, "sine", 0.09, 0.22);
+const playClash = () => beep(220, "sawtooth", 0.18, 0.2);
+const playWin   = () => [[523,0],[659,.13],[784,.26],[1046,.40]].forEach(([f,d]) => beep(f,"sine",.28,.4,d));
+
+// ── The grid ───────────────────────────────────────────────────────────────
+// ?size=6|9 — 6 × 6 (digits 1–6, blocks of 2 rows × 3 columns: easy, the default) or the classic 9 × 9.
+const N = PARAMS.get("size") === "9" ? 9 : 6;
+const BR = N === 9 ? 3 : 2, BC = 3;                  // a block: BR rows × BC columns
+const GIVENS = N === 9 ? 36 : 16;                    // digits shown at the start (generous: an easy level)
+if (N === 9) document.documentElement.classList.add("size9");
+const rowOf = i => Math.floor(i / N), colOf = i => i % N;
+const boxOf = i => Math.floor(rowOf(i) / BR) * (N / BC) + Math.floor(colOf(i) / BC);
+// the squares that see each square (same row, column or block)
+const PEERS = Array.from({ length: N * N }, (_, i) => {
+  const out = [];
+  for (let j = 0; j < N * N; j++) if (j !== i && (rowOf(j) === rowOf(i) || colOf(j) === colOf(i) || boxOf(j) === boxOf(i))) out.push(j);
+  return out;
+});
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const candidates = (g, i) => { const used = new Set(PEERS[i].map(j => g[j])); return [...Array(N).keys()].map(d => d + 1).filter(d => !used.has(d)); };
+
+// solutions of a grid, counted up to `limit` (the square with the fewest choices first)
+function countSolutions(g, limit) {
+  let best = -1, bestC = null;
+  for (let i = 0; i < N * N; i++) if (!g[i]) {
+    const c = candidates(g, i);
+    if (!c.length) return 0;
+    if (!bestC || c.length < bestC.length) { best = i; bestC = c; if (c.length === 1) break; }
+  }
+  if (best < 0) return 1;
+  let n = 0;
+  for (const d of bestC) { g[best] = d; n += countSolutions(g, limit - n); if (n >= limit) break; }
+  g[best] = 0;
+  return n;
+}
+function fillGrid(g) {
+  const i = g.indexOf(0);
+  if (i < 0) return true;
+  for (const d of shuffle(candidates(g, i))) { g[i] = d; if (fillGrid(g)) return true; }
+  g[i] = 0;
+  return false;
+}
+// a new puzzle: a full grid, then digits taken away as long as only one solution remains
+function makePuzzle() {
+  const sol = Array(N * N).fill(0);
+  fillGrid(sol);
+  const puz = sol.slice();
+  let shown = N * N;
+  for (const i of shuffle([...Array(N * N).keys()])) {
+    if (shown <= GIVENS) break;
+    const keep = puz[i];
+    puz[i] = 0;
+    if (countSolutions(puz.slice(), 2) !== 1) puz[i] = keep; else shown--;
+  }
+  return { sol, puz };
+}
+
+// ── State ──────────────────────────────────────────────────────────────────
+let grid = [], given = [], solution = [];
+let cursor = 0, picking = false, pickSel = 0;      // pickSel: 0..N-1 a digit, N the eraser
+let phase = "play";                                 // play | won
+let started = 0, clockTimer = null, flashTimer = null;
+
+const $ = id => document.getElementById(id);
+const statusEl = $("status"), boardEl = $("board"), pickerEl = $("picker");
+$("title-el").textContent = T.title;
+$("rules").innerHTML = T.rules(N);
+$("keys").innerHTML = T.keys;
+boardEl.style.gridTemplateColumns = `repeat(${N}, auto)`;
+
+function setStatus(text, cls) { statusEl.textContent = text; statusEl.className = cls; }
+function flash(text, cls) {
+  setStatus(text, cls);
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => { if (phase === "play") setStatus(picking ? T.pick : T.yourTurn, "your-turn"); }, 1800);
+}
+const clashes = i => grid[i] && PEERS[i].some(j => grid[j] === grid[i]);
+const fmt = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+
+function render() {
+  boardEl.innerHTML = "";
+  const cur = grid[cursor];
+  for (let i = 0; i < N * N; i++) {
+    const d = document.createElement("div");
+    d.className = "c";
+    if (colOf(i) % BC === 0 && colOf(i)) d.classList.add("bx");
+    if (rowOf(i) % BR === 0 && rowOf(i)) d.classList.add("by");
+    if (grid[i]) { d.textContent = String(grid[i]); d.classList.add(given[i] ? "given" : "mine"); }
+    if (phase === "play") {
+      if (i !== cursor && (rowOf(i) === rowOf(cursor) || colOf(i) === colOf(cursor) || boxOf(i) === boxOf(cursor))) d.classList.add("zone");
+      if (cur && grid[i] === cur && i !== cursor) d.classList.add("same");
+      if (!given[i] && clashes(i)) d.classList.add("bad");
+      if (i === cursor) d.classList.add("cursor");
+    }
+    d.addEventListener("click", () => { unlockAudio(); if (phase !== "play") { newGame(); return; } cursor = i; picking = false; openPicker(); });
+    boardEl.appendChild(d);
+  }
+  boardEl.classList.toggle("won", phase === "won");
+  // the digits to choose from
+  pickerEl.innerHTML = "";
+  for (let k = 0; k <= N; k++) {
+    const b = document.createElement("button");
+    b.className = "p" + (picking && k === pickSel ? " sel" : "");
+    b.textContent = k < N ? String(k + 1) : T.erase;
+    b.tabIndex = -1;
+    if (k < N && grid.filter(v => v === k + 1).length >= N) b.classList.add("full");
+    b.addEventListener("click", (e) => { e.stopPropagation(); unlockAudio(); if (!picking) return; pickSel = k; place(); });
+    pickerEl.appendChild(b);
+  }
+  pickerEl.classList.toggle("hidden", !picking);
+  const left = grid.filter(v => !v).length;
+  $("left").textContent = phase === "play" ? T.left(left) : "";
+}
+
+// ── Play ───────────────────────────────────────────────────────────────────
+function move(dr, dc) {
+  if (phase !== "play") return;
+  if (picking) {                                    // in the list: ← → (or ↑ ↓) go through the digits
+    const d = dc || dr;
+    pickSel = (pickSel + d + N + 1) % (N + 1);
+    playTick(); render(); return;
+  }
+  const r = Math.max(0, Math.min(N - 1, rowOf(cursor) + dr)), c = Math.max(0, Math.min(N - 1, colOf(cursor) + dc));
+  if (r * N + c === cursor) { playBump(); return; }
+  cursor = r * N + c; playTick(); render();
+}
+function openPicker() {
+  if (phase !== "play") return;
+  if (given[cursor]) { playBump(); render(); flash(T.fixed, "bad"); return; }
+  picking = true;
+  pickSel = grid[cursor] ? grid[cursor] - 1 : 0;
+  playTick(); setStatus(T.pick, "your-turn"); render();
+}
+function closePicker() { picking = false; setStatus(T.yourTurn, "your-turn"); render(); }
+function place() {
+  if (!picking || given[cursor]) return;
+  grid[cursor] = pickSel < N ? pickSel + 1 : 0;
+  picking = false;
+  render();
+  if (grid[cursor] && clashes(cursor)) { playClash(); flash(T.clash, "bad"); }
+  else { playPlace(); setStatus(T.yourTurn, "your-turn"); }
+  if (grid.every(v => v) && grid.every((v, i) => !clashes(i))) setTimeout(win, 250);
+}
+function ok() {
+  if (phase !== "play") { newGame(); return; }
+  if (picking) place(); else openPicker();
+}
+
+function win() {
+  if (phase !== "play") return;
+  phase = "won"; picking = false;
+  clearInterval(clockTimer);
+  const t = fmt(Date.now() - started);
+  $("clock").textContent = t;
+  render();
+  setStatus(T.youWin(t), "win"); playWin(); speak(TV.youWin);
+  setTimeout(() => { if (phase === "won") { setStatus(T.pressAgain, "idle"); speak(TV.pressAgain); } }, 3000);
+}
+
+function newGame() {
+  ensureTTS();
+  const { sol, puz } = makePuzzle();
+  solution = sol; grid = puz.slice(); given = puz.map(v => v > 0);
+  phase = "play"; picking = false;
+  cursor = grid.indexOf(0);
+  started = Date.now();
+  clearInterval(clockTimer);
+  clockTimer = setInterval(() => { if (phase === "play") $("clock").textContent = fmt(Date.now() - started); }, 1000);
+  $("clock").textContent = "0:00";
+  setStatus(T.yourTurn, "your-turn");
+  render();
+  speak(TV.start(N));
+}
+
+function back() {
+  if (picking) { closePicker(); return; }             // Back in the list only closes it
+  window.parent.postMessage({ type: "elda_back" }, "*");
+}
+
+// ── Keyboard ───────────────────────────────────────────────────────────────
+document.addEventListener("keydown", e => {
+  unlockAudio(); ensureTTS();
+  if (e.key === "Escape") { e.preventDefault(); back(); return; }
+  if (phase !== "play") { newGame(); return; }
+  if (/^[1-9]$/.test(e.key) && +e.key <= N && !given[cursor]) { picking = true; pickSel = +e.key - 1; place(); return; }
+  if ((e.key === "Backspace" || e.key === "Delete" || e.key === "0") && !given[cursor]) { e.preventDefault(); picking = true; pickSel = N; place(); return; }
+  switch (e.key) {
+    case "ArrowLeft":  e.preventDefault(); move(0, -1); break;
+    case "ArrowRight": e.preventDefault(); move(0, +1); break;
+    case "ArrowUp":    e.preventDefault(); move(-1, 0); break;
+    case "ArrowDown":  e.preventDefault(); move(+1, 0); break;
+    case "Enter":
+    case " ":          e.preventDefault(); ok(); break;
+  }
+});
+
+// ── Gamepad (and Elda's IR remote, which EldaTV presents as a gamepad) ─────────
+function eldaPad() {
+  const pads = [...(navigator.getGamepads?.() || [])].filter(p => p && p.connected);
+  if (pads.length <= 1) return pads[0] || null;
+  const n = Math.max(...pads.map(p => p.buttons.length));
+  return {
+    buttons: Array.from({ length: n }, (_, i) => ({ pressed: pads.some(p => p.buttons[i]?.pressed) })),
+    axes: [0, 1].map(a => pads.reduce((v, p) => Math.abs(p.axes[a] || 0) > Math.abs(v) ? p.axes[a] : v, 0)),
+  };
+}
+let _gpPrev = [];
+function pollGamepad() {
+  const gp = eldaPad();
+  if (gp) {
+    unlockAudio();
+    const hit = i => gp.buttons[i]?.pressed && !_gpPrev[i];
+    const L = hit(14) || (gp.axes[0] < -.5 && !_gpPrev.axL), R = hit(15) || (gp.axes[0] > .5 && !_gpPrev.axR);
+    const U = hit(12) || (gp.axes[1] < -.5 && !_gpPrev.axU), D = hit(13) || (gp.axes[1] > .5 && !_gpPrev.axD);
+    if (hit(1)) back();
+    else if (hit(9)) window.parent.postMessage({ type: "elda_back" }, "*");
+    else if (phase !== "play") { if (L || R || U || D || hit(0) || hit(2) || hit(3)) newGame(); }
+    else {
+      if (L) move(0, -1);
+      if (R) move(0, +1);
+      if (U) move(-1, 0);
+      if (D) move(+1, 0);
+      if (hit(0)) ok();
+    }
+    _gpPrev = gp.buttons.map(b => b.pressed);
+    _gpPrev.axL = gp.axes[0] < -.5; _gpPrev.axR = gp.axes[0] > .5;
+    _gpPrev.axU = gp.axes[1] < -.5; _gpPrev.axD = gp.axes[1] > .5;
+  }
+  requestAnimationFrame(pollGamepad);
+}
+requestAnimationFrame(pollGamepad);
+
+// ── Start ──────────────────────────────────────────────────────────────────
+newGame();
+</script>
+</body>
+</html>

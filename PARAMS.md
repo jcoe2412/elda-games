@@ -1,8 +1,8 @@
 # Game URL Parameters
 
-All nine single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
+All ten single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
 `memory/index.html`, `breakout/index.html`, `tetris/index.html`, `puzzle/index.html`,
-`code/index.html` and `naval/index.html`) accept the following
+`code/index.html`, `naval/index.html` and `sudoku/index.html`) accept the following
 query-string parameters. Parameters can be combined freely, e.g.:
 
     memory/index.html?lang=fr&voice=0&pairs=4
@@ -153,3 +153,19 @@ finishes that ship; `ai=smart` aims where the remaining ships can still be.
 |-----------|-------|--------|
 | `size`    | `8` *(default)* / `10` | 8 × 8 with ships of 4, 3, 3, 2 — or 10 × 10 with 5, 4, 3, 3, 2 |
 | `ai`      | `easy` *(default)* / `smart` | how well the computer aims |
+
+---
+
+### Sudoku-specific behaviour
+
+A fresh grid each time, generated in the page and checked to have exactly one solution. ← → ↑ ↓
+move between the squares; OK on an empty (or own) square opens the list of digits under the grid
+(1 … N and ✕ to erase): ← → choose, OK places it, Back closes the list (it only leaves the game when
+no list is open). The printed digits can't be changed. A digit that clashes with another in its
+row, column or block is shown in red; the cursor's row, column and block, and every square with the
+same digit, are lightly highlighted. A clock shows the time taken. Keyboard: the digit keys place a
+digit directly, Backspace / Delete erase.
+
+| Parameter | Value | Effect |
+|-----------|-------|--------|
+| `size`    | `6` *(default)* / `9` | 6 × 6 (digits 1–6, blocks of 2 × 3, 16 shown) or the classic 9 × 9 (36 shown) |
