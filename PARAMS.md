@@ -1,8 +1,9 @@
 # Game URL Parameters
 
-All eleven single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
+All twelve single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
 `memory/index.html`, `breakout/index.html`, `tetris/index.html`, `puzzle/index.html`,
-`code/index.html`, `naval/index.html`, `sudoku/index.html` and `words/index.html`) accept the following
+`code/index.html`, `naval/index.html`, `sudoku/index.html`, `words/index.html` and
+`eights/index.html`) accept the following
 query-string parameters. Parameters can be combined freely, e.g.:
 
     memory/index.html?lang=fr&voice=0&pairs=4
@@ -186,3 +187,20 @@ Back with a first letter chosen only cancels it. Either end may be chosen first.
 |-----------|-------|--------|
 | `size`    | `8` *(default)* / `12` | 8 × 8, 6 words, across and down only — or 12 × 12, 10 words, in all 8 directions (about half of them diagonal, at least 3 per grid) |
 | `theme`   | `random` *(default)* or a theme id | `fruits`, `vegetables`, `farm`, `wild`, `birds`, `flowers`, `colours`, `cities`, `countries`, `clothes`, `house`, `kitchen`, `jobs`, `sports`, `weather` |
+
+---
+
+### Crazy Eights-specific behaviour
+
+"Huit américain" (fr) / "Pesten" (nl): a 52-card deck, 7 cards each against the computer. Play a
+card of the same suit or the same value as the top card; an 8 can always be played and asks for a
+suit (a chooser of the four suits, pre-set to the one you hold most of). Nothing fits: draw one card —
+if it fits it may be played at once, else pass. The first to empty their hand wins; the pile is
+shuffled back when the deck runs out. With the remote: ← → choose a card in the hand (the last place
+in the row is Draw / Pass), OK plays it, ↓ draws; cards that can't be played are dimmed. A session
+score is kept.
+
+| Parameter | Value | Effect |
+|-----------|-------|--------|
+| `rules`   | `simple` *(default)* / `special` | with `special`: a 2 makes the other draw two and miss their turn, a jack plays again |
+| `ai`      | `easy` *(default)* / `smart` | the computer keeps its 8s, attacks when you are close to winning, asks for its best suit |

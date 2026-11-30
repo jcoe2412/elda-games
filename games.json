@@ -573,5 +573,76 @@
         ]
       }
     ]
+  },
+  {
+    "id": "eights",
+    "label": "Crazy Eights",
+    "labels": {
+      "en": "Crazy Eights",
+      "fr": "Huit américain",
+      "nl": "Pesten"
+    },
+    "description": {
+      "en": "Get rid of all your cards before the computer: play the same suit or value; an 8 changes the suit.",
+      "fr": "Débarrassez-vous de vos cartes avant l'ordinateur : même couleur ou même valeur ; un 8 change la couleur.",
+      "nl": "Raak al uw kaarten kwijt vóór de computer: zelfde kleur of waarde; een 8 verandert de kleur."
+    },
+    "thumbnail": "eights/thumbnail.svg",
+    "options": [
+      {
+        "param": "rules",
+        "label": {
+          "en": "Rules",
+          "fr": "Règles",
+          "nl": "Regels"
+        },
+        "default": "simple",
+        "choices": [
+          {
+            "value": "simple",
+            "label": {
+              "en": "Simple — same suit or value, 8 changes the suit",
+              "fr": "Simples — même couleur ou valeur, le 8 change la couleur",
+              "nl": "Eenvoudig — zelfde kleur of waarde, de 8 verandert de kleur"
+            }
+          },
+          {
+            "value": "special",
+            "label": {
+              "en": "With special cards — 2: draw two, jack: play again",
+              "fr": "Avec cartes spéciales — 2 : pioche deux, valet : rejoue",
+              "nl": "Met speciale kaarten — 2: twee trekken, boer: nog eens"
+            }
+          }
+        ]
+      },
+      {
+        "param": "ai",
+        "label": {
+          "en": "The computer",
+          "fr": "L'ordinateur",
+          "nl": "De computer"
+        },
+        "default": "easy",
+        "choices": [
+          {
+            "value": "easy",
+            "label": {
+              "en": "Calm (easier)",
+              "fr": "Tranquille (plus facile)",
+              "nl": "Rustig (makkelijker)"
+            }
+          },
+          {
+            "value": "smart",
+            "label": {
+              "en": "Sharp (harder)",
+              "fr": "Malin (plus difficile)",
+              "nl": "Slim (moeilijker)"
+            }
+          }
+        ]
+      }
+    ]
   }
 ]

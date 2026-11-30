@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Crazy Eights</title>
+<style>
+  :root {
+    --bg:      #0e0e1c;
+    --felt:    #0f4a33;
+    --felt2:   #0b3a28;
+    --face:    #1e1e40;
+    --accent:  #6c63ff;
+    --green:   #22bb33;
+    --red:     #dd2200;
+    --dim:     #555;
+    --text:    #e0e0e0;
+    --ch:      min(19vh, 13vw);           /* my cards' height */
+    --cw:      calc(var(--ch) * .7);
+    --over:    0px;                       /* how much my cards overlap when the hand is long */
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; background: var(--bg); color: var(--text);
+    font-family: 'Segoe UI', Arial, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; user-select: none;
+  }
+  #game { display: flex; flex-direction: column; align-items: center; gap: .45rem; padding: .3rem; width: 96vw; }
+  h1 { font-size: 2.1rem; font-weight: 900; letter-spacing: .06em; }
+  #status { font-size: 1.8rem; font-weight: 700; min-height: 2.3rem; text-align: center; transition: color .25s; }
+  #status.your-turn { color: #4488ff; }
+  #status.waiting   { color: #ddaa00; }
+  #status.bad       { color: var(--red); }
+  #status.win       { color: var(--green); }
+  #status.lose      { color: var(--red); }
+  #status.idle      { color: var(--dim); }
+
+  /* The table: the computer's hand, the draw pile and the card to cover, my hand */
+  #table { width: 100%; display: flex; flex-direction: column; align-items: center; gap: .7rem;
+           background: radial-gradient(ellipse at center, var(--felt) 0, var(--felt2) 75%);
+           border-radius: 22px; border: 3px solid #1d5f44; padding: .6rem .8rem .9rem; }
+  #opp { display: flex; align-items: center; gap: 1rem; min-height: calc(var(--ch) * .5); }
+  #opp-cards { display: flex; }
+  #opp-cards .card { height: calc(var(--ch) * .5); width: calc(var(--ch) * .35); margin-left: calc(var(--ch) * -.22); }
+  #opp-cards .card:first-child { margin-left: 0; }
+  #opp-count { font-size: 1.3rem; font-weight: 800; color: #d8f0e2; }
+  #middle { display: flex; align-items: center; gap: 2.2rem; }
+  #pile, #top { height: calc(var(--ch) * 1.05); width: calc(var(--ch) * 1.05 * .7); }
+  #suit-ask { min-width: 9rem; font-size: 1.25rem; font-weight: 800; color: #d8f0e2; text-align: center; }
+  #suit-ask .big { font-size: 3.2rem; line-height: 1; display: block; }
+
+  .card { position: relative; border-radius: 10px; background: #fdfdf8; color: #1a1a1a;
+          box-shadow: 0 3px 8px rgba(0, 0, 0, .45); flex: none; font-weight: 800; }
+  .card.red { color: #d22b2b; }
+  .card .tl { position: absolute; left: 7%; top: 4%; text-align: center; line-height: .95; font-size: calc(var(--h) * .17); }
+  .card .tl i { display: block; font-style: normal; font-size: .85em; }
+  .card .br { position: absolute; right: 7%; bottom: 4%; transform: rotate(180deg); text-align: center; line-height: .95; font-size: calc(var(--h) * .17); }
+  .card .br i { display: block; font-style: normal; font-size: .85em; }
+  .card .mid { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--h) * .42); }
+  .card .mid.face { font-size: calc(var(--h) * .36); font-weight: 900; }
+  .card.back { background: repeating-linear-gradient(45deg, #2b3a8c 0 6px, #34479e 6px 12px); border: 4px solid #fdfdf8; }
+  .card.back::after { content: ""; position: absolute; inset: 12%; border: 2px solid rgba(255, 255, 255, .35); border-radius: 6px; }
+
+  #hand { display: flex; align-items: flex-end; justify-content: center; min-height: calc(var(--ch) + 22px); padding-top: 18px; max-width: 100%; }
+  #hand .card, #hand .slot { height: var(--ch); width: var(--cw); margin-left: calc(-1 * var(--over)); transition: transform .12s; cursor: pointer; }
+  #hand .card:first-child { margin-left: 0; }
+  #hand .card.no { filter: brightness(.62) saturate(.6); }        /* can't be played on this card */
+  #hand .sel { transform: translateY(-16px); z-index: 2; outline: 5px solid #ffd23f; outline-offset: 2px;
+               box-shadow: 0 0 0 3px rgba(255, 210, 63, .45), 0 0 18px 6px rgba(255, 210, 63, .5); }
+  /* the last place in the row: draw (or pass after drawing) */
+  #hand .slot { margin-left: 1.2rem; border-radius: 10px; border: 3px dashed #d8f0e2; color: #d8f0e2; flex: none;
+                display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem;
+                font-size: 1.15rem; font-weight: 800; text-align: center; background: rgba(0, 0, 0, .18); }
+  #hand .slot b { font-size: 2.2rem; line-height: 1; }
+
+  /* the suit to ask for, after an 8 */
+  #chooser { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0, 0, 0, .55); z-index: 10; }
+  #chooser.on { display: flex; }
+  #chooser .box { background: #1e1e40; border: 3px solid #6c63ff; border-radius: 18px; padding: 1.2rem 1.6rem; text-align: center; }
+  #chooser h2 { font-size: 1.8rem; margin-bottom: .8rem; }
+  #chooser .suits { display: flex; gap: 1rem; }
+  #chooser .s { width: 6.5rem; height: 6.5rem; border-radius: 14px; background: #fdfdf8; color: #1a1a1a; font-size: 4rem; line-height: 1;
+                display: flex; align-items: center; justify-content: center; border: 4px solid transparent; cursor: pointer; }
+  #chooser .s.red { color: #d22b2b; }
+  #chooser .s.sel { border-color: #ffd23f; box-shadow: 0 0 0 4px rgba(255, 210, 63, .5), 0 0 18px 6px rgba(255, 210, 63, .45); }
+
+  #meta { display: flex; gap: 1.5rem; color: #9a9ac0; font-size: 1.05rem; }
+  #meta b { color: var(--text); }
+</style>
+</head>
+<body>
+<div id="game">
+  <h1 id="title-el"></h1>
+  <div id="status" class="idle"></div>
+  <div id="table">
+    <div id="opp"><div id="opp-cards"></div><div id="opp-count"></div></div>
+    <div id="middle">
+      <div class="card back" id="pile"></div>
+      <div id="top"></div>
+      <div id="suit-ask"></div>
+    </div>
+    <div id="hand"></div>
+  </div>
+  <div id="meta"><span id="score"></span><span id="keys"></span></div>
+</div>
+<div id="chooser"><div class="box"><h2 id="chooser-title"></h2><div class="suits" id="suits"></div></div></div>
+
+<script>
+// ── i18n ──────────────────────────────────────────────────────────────────
+const PARAMS = new URLSearchParams(location.search);
+const LANG = (() => {
+  const l = (PARAMS.get("lang") || "en").split(/[-_]/)[0].toLowerCase();
+  return ["fr", "nl"].includes(l) ? l : "en";
+})();
+const T = {
+  en: {
+    title: "Crazy Eights", yourTurn: "Your turn: same suit or same value", cantPlay: "That card doesn't fit — choose another, or draw",
+    drawn: "You drew a card", drawnPlayable: "It fits: play it, or pass", aiTurn: "The computer is playing…",
+    aiPlays: "The computer plays", aiDraws: "The computer draws a card", aiEight: s => `The computer plays an 8 and asks for ${s}`,
+    twoForYou: "A 2: you draw two cards", twoForIt: "A 2: the computer draws two cards", jackYou: "A jack: you play again", jackIt: "A jack: the computer plays again",
+    oneLeft: "One card left!", oppOne: "The computer has one card left!", youWin: "You won! 🎉", youLose: "The computer won",
+    pressAgain: "Press any key for a new game", draw: "Draw", pass: "Pass", askFor: "Ask for", chooseSuit: "Which suit do you ask for?",
+    oppCount: n => `${n} ${n === 1 ? "card" : "cards"}`, score: (m, o) => `You <b>${m}</b> – <b>${o}</b> Computer`,
+    keys: "← → choose · OK play · ↓ draw",
+    suits: { S: "spades", H: "hearts", D: "diamonds", C: "clubs" }, ranks: { 1: "A", 11: "J", 12: "Q", 13: "K" },
+  },
+  fr: {
+    title: "Huit américain", yourTurn: "À vous : même couleur ou même valeur", cantPlay: "Cette carte ne va pas — choisissez-en une autre, ou piochez",
+    drawn: "Vous avez pioché une carte", drawnPlayable: "Elle va : jouez-la, ou passez", aiTurn: "L'ordinateur joue…",
+    aiPlays: "L'ordinateur joue", aiDraws: "L'ordinateur pioche une carte", aiEight: s => `L'ordinateur joue un 8 et demande ${s}`,
+    twoForYou: "Un 2 : vous piochez deux cartes", twoForIt: "Un 2 : l'ordinateur pioche deux cartes", jackYou: "Un valet : vous rejouez", jackIt: "Un valet : l'ordinateur rejoue",
+    oneLeft: "Plus qu'une carte !", oppOne: "L'ordinateur n'a plus qu'une carte !", youWin: "Vous avez gagné ! 🎉", youLose: "L'ordinateur a gagné",
+    pressAgain: "Appuyez sur une touche pour une nouvelle partie", draw: "Piocher", pass: "Passer", askFor: "Demandé :", chooseSuit: "Quelle couleur demandez-vous ?",
+    oppCount: n => `${n} ${n === 1 ? "carte" : "cartes"}`, score: (m, o) => `Vous <b>${m}</b> – <b>${o}</b> Ordinateur`,
+    keys: "← → choisir · OK jouer · ↓ piocher",
+    suits: { S: "pique", H: "cœur", D: "carreau", C: "trèfle" }, ranks: { 1: "A", 11: "V", 12: "D", 13: "R" },
+  },
+  nl: {
+    title: "Pesten", yourTurn: "Uw beurt: zelfde kleur of zelfde waarde", cantPlay: "Die kaart past niet — kies een andere, of trek",
+    drawn: "U heeft een kaart getrokken", drawnPlayable: "Ze past: speel ze, of pas", aiTurn: "De computer speelt…",
+    aiPlays: "De computer speelt", aiDraws: "De computer trekt een kaart", aiEight: s => `De computer speelt een 8 en vraagt ${s}`,
+    twoForYou: "Een 2: u trekt twee kaarten", twoForIt: "Een 2: de computer trekt twee kaarten", jackYou: "Een boer: u speelt nog eens", jackIt: "Een boer: de computer speelt nog eens",
+    oneLeft: "Nog één kaart!", oppOne: "De computer heeft nog één kaart!", youWin: "U heeft gewonnen! 🎉", youLose: "De computer heeft gewonnen",
+    pressAgain: "Druk een toets in voor een nieuw spel", draw: "Trekken", pass: "Passen", askFor: "Gevraagd:", chooseSuit: "Welke kleur vraagt u?",
+    oppCount: n => `${n} ${n === 1 ? "kaart" : "kaarten"}`, score: (m, o) => `U <b>${m}</b> – <b>${o}</b> Computer`,
+    keys: "← → kiezen · OK spelen · ↓ trekken",
+    suits: { S: "schoppen", H: "harten", D: "ruiten", C: "klaveren" }, ranks: { 1: "A", 11: "B", 12: "V", 13: "H" },
+  },
+}[LANG];
+const SYM = { S: "♠", H: "♥", D: "♦", C: "♣" };
+const RED = s => s === "H" || s === "D";
+
+// ── Text-to-speech ────────────────────────────────────────────────────────
+const VOICE = PARAMS.get("voice") !== "0";
+const SPEECH_LANG = { en: "en-US", fr: "fr-FR", nl: "nl-NL" }[LANG];
+const TV = {
+  en: { start: "Play a card of the same suit or the same value. An eight can always be played and changes the suit. The arrows choose a card, OK plays it, and down draws.",
+        oneLeft: "One card left!", youWin: "Well done, you won!", youLose: "The computer won.", pressAgain: "Press any key for a new game." },
+  fr: { start: "Jouez une carte de la même couleur ou de la même valeur. Un huit se joue toujours et change la couleur. Les flèches pour choisir une carte, OK pour la jouer, et bas pour piocher.",
+        oneLeft: "Plus qu'une carte !", youWin: "Bravo, vous avez gagné !", youLose: "L'ordinateur a gagné.", pressAgain: "Appuyez sur une touche pour une nouvelle partie." },
+  nl: { start: "Speel een kaart van dezelfde kleur of dezelfde waarde. Een acht mag altijd en verandert de kleur. Met de pijltjes een kaart kiezen, OK om te spelen, en omlaag om te trekken.",
+        oneLeft: "Nog één kaart!", youWin: "Goed gedaan, u heeft gewonnen!", youLose: "De computer heeft gewonnen.", pressAgain: "Druk een toets in voor een nieuw spel." },
+}[LANG];
+let _voice = null, _ttsReady = false;
+function _pickVoice() {
+  const vv = window.speechSynthesis.getVoices();
+  _voice = vv.find(v => v.lang === SPEECH_LANG && v.localService) || vv.find(v => v.lang.startsWith(LANG) && v.localService)
+        || vv.find(v => v.lang === SPEECH_LANG) || vv.find(v => v.lang.startsWith(LANG)) || null;
+}
+function ensureTTS() {
+  if (!VOICE || _ttsReady || !window.speechSynthesis) return;
+  _ttsReady = true;
+  if (window.speechSynthesis.getVoices().length) _pickVoice();
+  else window.speechSynthesis.addEventListener('voiceschanged', _pickVoice, { once: true });
+}
+// Inside EldaTV the TV speaks for the game: "elda_hello" → "elda_host" {speech}; "elda_speak" → "elda_spoken".
+const EldaHostSpeech = (() => {
+  let available = false, seq = 0;
+  const pending = new Map();
+  const settleAll = () => { pending.forEach(r => r()); pending.clear(); };
+  window.addEventListener("message", (e) => {
+    if (e.source !== window.parent || window.parent === window) return;
+    const d = e.data || {};
+    if (d.type === "elda_host" && d.speech) available = true;
+    else if (d.type === "elda_spoken" && pending.has(d.id)) { pending.get(d.id)(); pending.delete(d.id); }
+  });
+  if (window.parent !== window) window.parent.postMessage({ type: "elda_hello" }, "*");
+  function speak(text) {
+    settleAll();
+    const id = ++seq;
+    return new Promise(resolve => {
+      pending.set(id, resolve);
+      window.parent.postMessage({ type: "elda_speak", id, text }, "*");
+      setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve(); } }, 10000);
+    });
+  }
+  return { get available() { return available; }, speak };
+})();
+function speak(text) {
+  if (VOICE && EldaHostSpeech.available) return EldaHostSpeech.speak(text);
+  if (!VOICE || !window.speechSynthesis) return Promise.resolve();
+  window.speechSynthesis.cancel();
+  return new Promise(resolve => {
+    const u = new SpeechSynthesisUtterance(text);
+    if (_voice) u.voice = _voice;
+    u.lang = SPEECH_LANG; u.rate = 1.05; u.volume = 1.0;
+    u.onend = resolve; u.onerror = resolve;
+    window.speechSynthesis.speak(u);
+  });
+}
+
+// ── Audio ──────────────────────────────────────────────────────────────────
+let audioCtx = null;
+function getCtx() { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); return audioCtx; }
+function unlockAudio() { if (audioCtx?.state === "suspended") audioCtx.resume(); }
+function beep(freq, type, duration, volume = 0.35, startDelay = 0) {
+  try {
+    const ctx = getCtx(), osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = type; osc.frequency.value = freq;
+    const t = ctx.currentTime + startDelay;
+    gain.gain.setValueAtTime(volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    osc.start(t); osc.stop(t + duration);
+  } catch (_) {}
+}
+const playTick = () => beep(620, "sine", 0.04, 0.10);
+const playBump = () => beep(160, "sine", 0.10, 0.18);
+const playCard = () => { beep(900, "triangle", 0.05, 0.18); beep(500, "triangle", 0.06, 0.12, 0.04); };
+const playDraw = () => beep(380, "triangle", 0.08, 0.15);
+const playWin  = () => [[523,0],[659,.13],[784,.26],[1046,.40]].forEach(([f,d]) => beep(f,"sine",.28,.4,d));
+const playLose = () => [[392,0],[330,.18],[262,.36]].forEach(([f,d]) => beep(f,"sine",.3,.3,d));
+
+// ── Rules ──────────────────────────────────────────────────────────────────
+// ?rules=special — a 2 makes the other player draw two cards and miss their turn, a jack lets you play again
+// (by default the simple game: same suit or same value; an 8 can always be played and changes the suit).
+// ?ai=smart — a computer that keeps its 8s for when it needs them and chooses its moves.
+const SPECIAL = PARAMS.get("rules") === "special";
+const SMART = PARAMS.get("ai") === "smart";
+const HAND = 7, AI_MS = 1100, SHOW_MS = 1300;
+const SUITS = ["S", "H", "D", "C"];
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const newDeck = () => shuffle(SUITS.flatMap(s => Array.from({ length: 13 }, (_, k) => ({ s, r: k + 1 }))));
+const rankText = r => T.ranks[r] || String(r);
+
+// ── State ──────────────────────────────────────────────────────────────────
+let deck = [], pile = [], mine = [], theirs = [], suit = null;   // suit: the one asked for after an 8 (else the top card's)
+let phase = "play";        // play | drawn (my drawn card fits: play or pass) | choose (an 8: which suit) | ai | over
+let sel = 0, chooseSel = 0, pendingEight = null, winner = null;
+let score = { me: 0, ai: 0 }, flashTimer = null;
+const topCard = () => pile[pile.length - 1];
+const wanted = () => suit || topCard().s;
+const fits = c => c.r === 8 || c.s === wanted() || c.r === topCard().r;
+
+function drawOne(hand) {
+  if (!deck.length) {                           // the pile (all but its top card) shuffled back
+    const keep = pile.pop();
+    deck = shuffle(pile); pile = [keep];
+  }
+  if (!deck.length) return null;
+  const c = deck.pop(); hand.push(c); return c;
+}
+function sortHand(h) {
+  const order = { S: 0, H: 1, C: 2, D: 3 };
+  h.sort((a, b) => order[a.s] - order[b.s] || a.r - b.r);
+}
+
+// ── Drawing the cards ──────────────────────────────────────────────────────
+function cardEl(c, h) {
+  const d = document.createElement("div");
+  d.className = "card" + (RED(c.s) ? " red" : "");
+  d.style.setProperty("--h", h);
+  const rk = rankText(c.r), sy = SYM[c.s];
+  d.innerHTML = `<div class="tl">${rk}<i>${sy}</i></div><div class="mid${c.r > 10 || c.r === 1 ? " face" : ""}">${c.r > 10 ? rk + sy : sy}</div><div class="br">${rk}<i>${sy}</i></div>`;
+  return d;
+}
+const backEl = () => { const d = document.createElement("div"); d.className = "card back"; return d; };
+const $ = id => document.getElementById(id);
+const statusEl = $("status");
+$("title-el").textContent = T.title;
+$("keys").textContent = T.keys;
+$("chooser-title").textContent = T.chooseSuit;
+function setStatus(text, cls) { statusEl.textContent = text; statusEl.className = cls; }
+function flash(text, cls, ms = SHOW_MS + 300) {
+  setStatus(text, cls);
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => { if (phase === "play") setStatus(T.yourTurn, "your-turn"); else if (phase === "drawn") setStatus(T.drawnPlayable, "your-turn"); }, ms);
+}
+
+function render() {
+  const H = getComputedStyle(document.documentElement).getPropertyValue("--ch").trim();
+  // the computer's cards, face down
+  const oc = $("opp-cards"); oc.innerHTML = "";
+  theirs.forEach(() => oc.appendChild(backEl()));
+  $("opp-count").textContent = T.oppCount(theirs.length);
+  // the card to cover, and the suit asked for after an 8
+  const tp = $("top"); tp.innerHTML = "";
+  if (topCard()) { const c = cardEl(topCard(), `calc(${H} * 1.05)`); c.style.height = "100%"; c.style.width = "100%"; tp.appendChild(c); }
+  $("suit-ask").innerHTML = suit ? `${T.askFor}<span class="big" style="color:${RED(suit) ? "#ff6b6b" : "#fff"}">${SYM[suit]}</span>${T.suits[suit]}` : "";
+  $("pile").style.visibility = deck.length || pile.length > 1 ? "visible" : "hidden";
+  // my hand, and the last place: draw / pass
+  const hand = $("hand"); hand.innerHTML = "";
+  const n = mine.length + 1;
+  const room = hand.parentElement.clientWidth - 40;
+  mine.forEach((c, i) => {
+    const d = cardEl(c, H);
+    if (phase === "play" || phase === "drawn") {
+      if (!fits(c) || (phase === "drawn" && i !== mine.length - 1)) d.classList.add("no");
+      if (i === sel) d.classList.add("sel");
+    }
+    d.addEventListener("click", () => { unlockAudio(); if (phase === "over") { newGame(); return; } if (phase === "play" || phase === "drawn") { sel = i; ok(); } });
+    hand.appendChild(d);
+  });
+  const slot = document.createElement("div");
+  slot.className = "slot" + ((phase === "play" || phase === "drawn") && sel === mine.length ? " sel" : "");
+  slot.innerHTML = phase === "drawn" ? `<b>➜</b>${T.pass}` : `<b>⬇</b>${T.draw}`;
+  slot.addEventListener("click", () => { unlockAudio(); if (phase === "play" || phase === "drawn") { sel = mine.length; ok(); } });
+  hand.appendChild(slot);
+  // a long hand overlaps so it always fits the width
+  const cwPx = hand.firstElementChild ? hand.firstElementChild.offsetWidth : 0;
+  const over = Math.max(0, (n * cwPx + 40 - room) / Math.max(1, mine.length - 1));
+  document.documentElement.style.setProperty("--over", Math.min(over, cwPx * .72) + "px");
+  // the suit chooser
+  $("chooser").classList.toggle("on", phase === "choose");
+  const su = $("suits"); su.innerHTML = "";
+  SUITS.forEach((s, i) => {
+    const b = document.createElement("div");
+    b.className = "s" + (RED(s) ? " red" : "") + (i === chooseSel ? " sel" : "");
+    b.textContent = SYM[s];
+    b.addEventListener("click", () => { chooseSel = i; ok(); });
+    su.appendChild(b);
+  });
+  $("score").innerHTML = T.score(score.me, score.ai);
+}
+
+// ── My turn ────────────────────────────────────────────────────────────────
+function move(d) {
+  if (phase === "choose") { chooseSel = (chooseSel + d + 4) % 4; playTick(); render(); return; }
+  if (phase !== "play" && phase !== "drawn") return;
+  const next = Math.max(0, Math.min(mine.length, sel + d));
+  if (next === sel) { playBump(); return; }
+  sel = next; playTick(); render();
+}
+function ok() {
+  if (phase === "over") { newGame(); return; }
+  if (phase === "choose") { finishEight(SUITS[chooseSel]); return; }
+  if (phase !== "play" && phase !== "drawn") return;
+  if (sel === mine.length) { phase === "drawn" ? pass() : draw(); return; }
+  if (phase === "drawn" && sel !== mine.length - 1) { playBump(); flash(T.drawnPlayable, "bad"); return; }
+  const c = mine[sel];
+  if (!fits(c)) { playBump(); flash(T.cantPlay, "bad"); return; }
+  mine.splice(sel, 1);
+  pile.push(c); suit = null; playCard();
+  if (c.r === 8 && mine.length) {                      // an 8: which suit to ask for (the one I have most of, first)
+    phase = "choose";
+    const counts = SUITS.map(s => mine.filter(x => x.s === s).length);
+    chooseSel = counts.indexOf(Math.max(...counts));
+    sel = Math.min(sel, mine.length);
+    render(); return;
+  }
+  afterMyCard(c);
+}
+function finishEight(s) {
+  suit = s; phase = "play"; playTick();
+  afterMyCard(topCard());
+}
+function afterMyCard(c) {
+  sel = Math.min(sel, mine.length);
+  if (!mine.length) { end("me"); return; }
+  if (mine.length === 1) { speak(TV.oneLeft); }
+  if (SPECIAL && c.r === 2) {                          // a 2: the computer draws two and misses its turn
+    drawOne(theirs); drawOne(theirs);
+    phase = "play"; render(); flash(T.twoForIt + (mine.length === 1 ? " — " + T.oneLeft : ""), "your-turn"); return;
+  }
+  if (SPECIAL && c.r === 11) {                         // a jack: I play again
+    phase = "play"; render(); flash(T.jackYou, "your-turn"); return;
+  }
+  aiTurn();
+}
+function draw() {
+  const c = drawOne(mine);
+  playDraw();
+  if (!c) { aiTurn(); return; }                         // nothing left to draw: the turn passes
+  if (fits(c)) { phase = "drawn"; sel = mine.length - 1; render(); setStatus(T.drawnPlayable, "your-turn"); return; }
+  sortHand(mine);
+  render(); flash(T.drawn, "waiting", 900);
+  setTimeout(aiTurn, 900);
+}
+function pass() { sortHand(mine); sel = 0; aiTurn(); }
+
+// ── The computer's turn ────────────────────────────────────────────────────
+function aiChoose() {
+  const ok = theirs.filter(fits);
+  if (!ok.length) return null;
+  const notEight = ok.filter(c => c.r !== 8);
+  if (!SMART) return (notEight.length ? notEight : ok)[Math.floor(Math.random() * (notEight.length ? notEight.length : ok.length))];
+  // sharp: an attack card when you are close to winning; else the suit it holds most of; 8s kept for later
+  const pool = notEight.length ? notEight : ok;
+  if (SPECIAL && mine.length <= 3) { const atk = pool.find(c => c.r === 2) || pool.find(c => c.r === 11); if (atk) return atk; }
+  const count = s => theirs.filter(c => c.s === s).length;
+  return pool.slice().sort((a, b) => count(b.s) - count(a.s) || b.r - a.r)[0];
+}
+function aiSuit() {
+  const counts = SUITS.map(s => theirs.filter(c => c.s === s && c.r !== 8).length);
+  if (!SMART) {                                         // calm: one of the suits it holds, at random
+    const held = SUITS.filter((s, i) => counts[i]);
+    return held.length ? held[Math.floor(Math.random() * held.length)] : SUITS[Math.floor(Math.random() * 4)];
+  }
+  return SUITS[counts.indexOf(Math.max(...counts))];
+}
+function aiTurn() {
+  phase = "ai"; sel = Math.min(sel, mine.length);
+  render(); setStatus(T.aiTurn, "waiting");
+  setTimeout(aiPlay, AI_MS);
+}
+function aiPlay() {
+  if (phase !== "ai") return;
+  let c = aiChoose();
+  if (!c) {                                             // nothing fits: it draws one; plays it if it fits
+    const d = drawOne(theirs); playDraw();
+    if (!d || !fits(d)) { render(); flash(T.aiDraws, "waiting", SHOW_MS); setTimeout(backToMe, SHOW_MS); return; }
+    c = d;
+  }
+  theirs.splice(theirs.indexOf(c), 1);
+  pile.push(c); suit = null; playCard();
+  let msg = T.aiPlays;
+  if (c.r === 8 && theirs.length) { suit = aiSuit(); msg = T.aiEight(T.suits[suit]); }
+  if (!theirs.length) { render(); setStatus(msg, "waiting"); setTimeout(() => end("ai"), 900); return; }
+  if (theirs.length === 1) msg += " — " + T.oppOne;
+  if (SPECIAL && c.r === 2) {                           // a 2: I draw two and miss my turn
+    drawOne(mine); drawOne(mine); sortHand(mine);
+    render(); flash(T.twoForYou, "bad", SHOW_MS); setTimeout(aiPlayAgain, SHOW_MS + 300); return;
+  }
+  if (SPECIAL && c.r === 11) { render(); flash(T.jackIt, "waiting", SHOW_MS); setTimeout(aiPlayAgain, SHOW_MS + 300); return; }
+  render(); flash(msg, "waiting", SHOW_MS);
+  setTimeout(backToMe, SHOW_MS);
+}
+function aiPlayAgain() { if (phase === "ai") { setStatus(T.aiTurn, "waiting"); setTimeout(aiPlay, AI_MS); } }
+function backToMe() {
+  if (phase !== "ai") return;
+  phase = "play"; sel = Math.min(sel, mine.length);
+  const firstOk = mine.findIndex(fits);
+  if (firstOk >= 0 && !fits(mine[sel] || {})) sel = firstOk;
+  render(); setStatus(T.yourTurn, "your-turn");
+}
+
+function end(who) {
+  phase = "over"; winner = who;
+  score[who] += 1;
+  render();
+  if (who === "me") { setStatus(T.youWin, "win"); playWin(); speak(TV.youWin); }
+  else { setStatus(T.youLose, "lose"); playLose(); speak(TV.youLose); }
+  setTimeout(() => { if (phase === "over") { setStatus(T.pressAgain, "idle"); speak(TV.pressAgain); } }, 3000);
+}
+
+function newGame() {
+  ensureTTS();
+  deck = newDeck(); pile = []; mine = []; theirs = []; suit = null; winner = null;
+  for (let k = 0; k < HAND; k++) { drawOne(mine); drawOne(theirs); }
+  // the first card to cover: not an 8 (nor a 2 / jack with the special cards)
+  let i = deck.findIndex(c => c.r !== 8 && !(SPECIAL && (c.r === 2 || c.r === 11)));
+  pile.push(deck.splice(i, 1)[0]);
+  sortHand(mine);
+  phase = "play"; sel = Math.max(0, mine.findIndex(fits));
+  render(); setStatus(T.yourTurn, "your-turn");
+  speak(TV.start);
+}
+
+function back() {
+  if (phase === "choose") { return; }                   // the suit must be chosen
+  window.parent.postMessage({ type: "elda_back" }, "*");
+}
+
+// ── Keyboard ───────────────────────────────────────────────────────────────
+document.addEventListener("keydown", e => {
+  unlockAudio(); ensureTTS();
+  if (e.key === "Escape" || e.key === "Backspace") { e.preventDefault(); back(); return; }
+  if (phase === "over") { newGame(); return; }
+  switch (e.key) {
+    case "ArrowLeft":  e.preventDefault(); move(-1); break;
+    case "ArrowRight": e.preventDefault(); move(+1); break;
+    case "ArrowDown":  e.preventDefault(); if (phase === "play" || phase === "drawn") { sel = mine.length; ok(); } break;
+    case "ArrowUp":    e.preventDefault(); break;
+    case "Enter":
+    case " ":          e.preventDefault(); ok(); break;
+  }
+});
+window.addEventListener("resize", () => render());
+
+// ── Gamepad (and Elda's IR remote, which EldaTV presents as a gamepad) ─────────
+function eldaPad() {
+  const pads = [...(navigator.getGamepads?.() || [])].filter(p => p && p.connected);
+  if (pads.length <= 1) return pads[0] || null;
+  const n = Math.max(...pads.map(p => p.buttons.length));
+  return {
+    buttons: Array.from({ length: n }, (_, i) => ({ pressed: pads.some(p => p.buttons[i]?.pressed) })),
+    axes: [0, 1].map(a => pads.reduce((v, p) => Math.abs(p.axes[a] || 0) > Math.abs(v) ? p.axes[a] : v, 0)),
+  };
+}
+let _gpPrev = [];
+function pollGamepad() {
+  const gp = eldaPad();
+  if (gp) {
+    unlockAudio();
+    const hit = i => gp.buttons[i]?.pressed && !_gpPrev[i];
+    const L = hit(14) || (gp.axes[0] < -.5 && !_gpPrev.axL), R = hit(15) || (gp.axes[0] > .5 && !_gpPrev.axR);
+    const U = hit(12) || (gp.axes[1] < -.5 && !_gpPrev.axU), D = hit(13) || (gp.axes[1] > .5 && !_gpPrev.axD);
+    if (hit(1) || hit(9)) back();
+    else if (phase === "over") { if (L || R || U || D || hit(0) || hit(2) || hit(3)) newGame(); }
+    else {
+      if (L) move(-1);
+      if (R) move(+1);
+      if (D && (phase === "play" || phase === "drawn")) { sel = mine.length; ok(); }
+      if (hit(0)) ok();
+    }
+    _gpPrev = gp.buttons.map(b => b.pressed);
+    _gpPrev.axL = gp.axes[0] < -.5; _gpPrev.axR = gp.axes[0] > .5;
+    _gpPrev.axU = gp.axes[1] < -.5; _gpPrev.axD = gp.axes[1] > .5;
+  }
+  requestAnimationFrame(pollGamepad);
+}
+requestAnimationFrame(pollGamepad);
+
+// ── Start ──────────────────────────────────────────────────────────────────
+newGame();
+</script>
+</body>
+</html>
