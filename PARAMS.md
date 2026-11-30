@@ -1,7 +1,8 @@
 # Game URL Parameters
 
-All seven single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
-`memory/index.html`, `breakout/index.html`, `tetris/index.html` and `puzzle/index.html`) accept the following
+All eight single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
+`memory/index.html`, `breakout/index.html`, `tetris/index.html`, `puzzle/index.html` and
+`code/index.html`) accept the following
 query-string parameters. Parameters can be combined freely, e.g.:
 
     memory/index.html?lang=fr&voice=0&pairs=4
@@ -118,3 +119,18 @@ stays beside the board.
 |-----------|-------|--------|
 | `size`    | `3` *(default)* / `4` | 3 × 3 (8 pieces) or 4 × 4 (15 pieces) |
 | `numbers` | `0` | hides the small numbers on the pieces (shown by default) |
+
+---
+
+### Secret Code-specific behaviour
+
+Find the hidden code in 10 tries. After each try: ● how many colours are right and in the right
+place (green), ○ how many are in the code but elsewhere (orange). Each colour also has its own
+symbol (♥ ● ▲ ★ ◆ ■ ✚), so it can be told apart without the colour. Made for the IR remote:
+← → choose a space, ↑ ↓ change its colour, OK tries; the next try starts from the last one, so
+only what needs changing is changed.
+
+| Parameter | Value | Effect |
+|-----------|-------|--------|
+| `size`    | `3` / `4` *(default)* / `5` | spaces in the code; the colours are two more (5, 6 or 7) |
+| `repeat`  | `1` | a colour may come back in the code (not by default) |

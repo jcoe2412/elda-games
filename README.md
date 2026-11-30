@@ -67,4 +67,5 @@ EldaRemote to add: see [`online/README.md`](online/README.md).
 - `breakout/`
 - `tetris/`
 - `puzzle/` (photo puzzle: the family's slideshow photos, through EldaTV)
+- `code/` (secret code: find the hidden colours)
 - `online/connect4/` (2-player, see above)

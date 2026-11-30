@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Secret Code</title>
+<style>
+  :root {
+    --bg:      #0e0e1c;
+    --cover:   #16163a;
+    --face:    #1e1e40;
+    --accent:  #6c63ff;
+    --matched: #00c897;
+    --green:   #22bb33;
+    --red:     #dd2200;
+    --orange:  #ff9a2e;
+    --dim:     #555;
+    --text:    #e0e0e0;
+    --peg:     min(6.1vh, 3.8vw);     /* one try's pegs: 10 tries fit under the title on a 720-line screen */
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', Arial, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; user-select: none;
+  }
+  #game { display: flex; flex-direction: column; align-items: center; gap: .4rem; padding: .3rem; }
+  h1 { font-size: 2.3rem; font-weight: 900; letter-spacing: .06em; }
+  #status {
+    font-size: 2rem; font-weight: 700; min-height: 2.5rem;
+    text-align: center; letter-spacing: .02em; transition: color .25s;
+  }
+  #status.your-turn { color: #4488ff; }
+  #status.result    { color: var(--text); }
+  #status.win       { color: var(--green); }
+  #status.lose      { color: var(--red); }
+  #status.idle      { color: var(--dim); }
+
+  #main { display: flex; align-items: flex-start; gap: 2.4rem; }
+
+  /* The tries, one row each: the pegs, then what they scored */
+  #board { display: flex; flex-direction: column; gap: calc(var(--peg) * .16);
+           background: var(--cover); border: 2px solid #2a2a5a; border-radius: 14px; padding: .5rem .8rem; }
+  .row { display: flex; align-items: center; gap: calc(var(--peg) * .28);
+         padding: calc(var(--peg) * .08) calc(var(--peg) * .2); border-radius: 12px; }
+  .row .n { width: 1.8em; text-align: right; color: var(--dim); font-weight: 700; font-size: calc(var(--peg) * .42); }
+  .row.current { background: #24244e; box-shadow: 0 0 0 2px var(--accent); }
+  .row.future .peg { opacity: .35; }
+
+  .peg {
+    width: var(--peg); height: var(--peg); border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: calc(var(--peg) * .5); font-weight: 900; line-height: 1;
+    border: 2px solid rgba(0, 0, 0, .35);
+  }
+  .peg.empty { background: transparent; border: 2px dashed #3a3a72; }
+  .row.current .peg.cursor { outline: 4px solid #fff; outline-offset: 3px; }
+
+  /* what a try scored: ● well placed (green), ○ right colour in the wrong place (orange) */
+  .fb { display: flex; align-items: center; gap: .7rem; min-width: calc(var(--peg) * 3.6);
+        font-size: calc(var(--peg) * .5); font-weight: 800; }
+  .fb .good { color: var(--matched); }
+  .fb .near { color: var(--orange); }
+  .fb .none { color: var(--dim); font-weight: 600; font-size: calc(var(--peg) * .4); }
+
+  /* The secret: hidden until the end */
+  #secret-row { display: flex; align-items: center; flex-wrap: wrap; gap: calc(var(--peg) * .22);
+                padding: .4rem .6rem; border-radius: 12px; background: var(--cover); border: 2px solid #2a2a5a; }
+  #secret-row .label { color: #9a9ac0; font-size: 1.2rem; font-weight: 700; margin-right: .3rem; }
+  .peg.hidden { background: #2a2a5a; color: #8a8ac0; border-color: #3a3a72; }
+
+  /* The colours, in the order ↑ ↓ go through them, and the keys */
+  #side { display: flex; flex-direction: column; gap: 1rem; padding-top: .3rem; }
+  #palette { display: grid; grid-template-columns: repeat(2, auto); gap: .45rem 1.2rem; justify-content: start; }
+  #palette .item { display: flex; align-items: center; gap: .6rem; font-size: 1.25rem; color: #b8b8d8; }
+  #palette .peg { width: 2.4rem; height: 2.4rem; font-size: 1.2rem; }
+  #palette .item.on { color: var(--text); font-weight: 700; }
+  #palette .item.on .peg { outline: 3px solid #fff; outline-offset: 2px; }
+  .legend { color: #9a9ac0; font-size: 1.2rem; line-height: 1.55; }
+  .legend b { color: var(--text); }
+  .legend .good { color: var(--matched); font-weight: 800; }
+  .legend .near { color: var(--orange); font-weight: 800; }
+  #try-btn { font: inherit; font-size: 1.3rem; font-weight: 800; color: var(--text); cursor: pointer;
+             padding: .45rem 1.1rem; border-radius: 12px; background: var(--face); border: 3px solid var(--accent); }
+  #try-btn:disabled { opacity: .4; border-color: #333366; cursor: default; }
+
+
+</style>
+</head>
+<body>
+<div id="game">
+  <h1 id="title-el"></h1>
+  <div id="status" class="idle"></div>
+  <div id="main">
+    <div id="board"></div>
+    <div id="side">
+      <div id="secret-row"></div>
+      <div id="palette"></div>
+      <div class="legend" id="legend"></div>
+      <button id="try-btn" tabindex="-1"></button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── i18n ──────────────────────────────────────────────────────────────────
+const PARAMS = new URLSearchParams(location.search);
+const LANG = (() => {
+  const l = (PARAMS.get("lang") || "en").split(/[-_]/)[0].toLowerCase();
+  return ["fr", "nl"].includes(l) ? l : "en";
+})();
+
+const T = {
+  en: {
+    title:      "Secret Code",
+    yourTurn:   n => `Find the code — try ${n}`,
+    result:     (g, b) => g === 0 && b === 0 ? "None of these colours" : `${g} well placed, ${b} misplaced`,
+    incomplete: "Fill every space first",
+    youWin:     n => `Found in ${n} ${n === 1 ? "try" : "tries"}! 🎉`,
+    youLose:    "So close! Here is the code",
+    pressAgain: "Press any key for a new code",
+    secret:     "The code:",
+    tryBtn:     "OK  Try",
+    legend:     '<span class="good">●</span> right colour, right place<br><span class="near">○</span> right colour, wrong place',
+    keys:       "<b>← →</b> choose a space<br><b>↑ ↓</b> change its colour<br><b>OK</b> try",
+    hint:       "",
+    colours:    ["Red", "Blue", "Green", "Yellow", "Purple", "Orange", "Turquoise"],
+  },
+  fr: {
+    title:      "Code secret",
+    yourTurn:   n => `Trouvez le code — essai ${n}`,
+    result:     (g, b) => g === 0 && b === 0 ? "Aucune de ces couleurs" : `${g} bien placée${g > 1 ? "s" : ""}, ${b} mal placée${b > 1 ? "s" : ""}`,
+    incomplete: "Remplissez d'abord toutes les cases",
+    youWin:     n => `Trouvé en ${n} essai${n > 1 ? "s" : ""} ! 🎉`,
+    youLose:    "Presque ! Voici le code",
+    pressAgain: "Appuyez sur une touche pour un nouveau code",
+    secret:     "Le code :",
+    tryBtn:     "OK  Essayer",
+    legend:     '<span class="good">●</span> bonne couleur, bonne place<br><span class="near">○</span> bonne couleur, mauvaise place',
+    keys:       "<b>← →</b> choisir une case<br><b>↑ ↓</b> changer sa couleur<br><b>OK</b> essayer",
+    hint:       "",
+    colours:    ["Rouge", "Bleu", "Vert", "Jaune", "Violet", "Orange", "Turquoise"],
+  },
+  nl: {
+    title:      "Geheime code",
+    yourTurn:   n => `Zoek de code — poging ${n}`,
+    result:     (g, b) => g === 0 && b === 0 ? "Geen van deze kleuren" : `${g} goed geplaatst, ${b} verkeerd geplaatst`,
+    incomplete: "Vul eerst alle vakjes",
+    youWin:     n => `Gevonden in ${n} ${n === 1 ? "poging" : "pogingen"}! 🎉`,
+    youLose:    "Bijna! Dit is de code",
+    pressAgain: "Druk een toets in voor een nieuwe code",
+    secret:     "De code:",
+    tryBtn:     "OK  Proberen",
+    legend:     '<span class="good">●</span> goede kleur, goede plaats<br><span class="near">○</span> goede kleur, verkeerde plaats',
+    keys:       "<b>← →</b> een vakje kiezen<br><b>↑ ↓</b> de kleur veranderen<br><b>OK</b> proberen",
+    hint:       "",
+    colours:    ["Rood", "Blauw", "Groen", "Geel", "Paars", "Oranje", "Turkoois"],
+  },
+}[LANG];
+
+// ── Text-to-speech ────────────────────────────────────────────────────────
+const VOICE = PARAMS.get("voice") !== "0";
+const SPEECH_LANG = { en: "en-US", fr: "fr-FR", nl: "nl-NL" }[LANG];
+
+const TV = {
+  en: {
+    start:      n => `Find the secret code of ${n} colours! Left and right choose a space, up and down change its colour, and OK tries it.`,
+    result:     (g, b) => g === 0 && b === 0 ? "None of these colours is in the code." : `${g} well placed, and ${b} misplaced.`,
+    youWin:     n => `Well done! You found the code in ${n} ${n === 1 ? "try" : "tries"}!`,
+    youLose:    "So close! Here is the code.",
+    pressAgain: "Press any key for a new code.",
+  },
+  fr: {
+    start:      n => `Trouvez le code secret de ${n} couleurs ! Gauche et droite choisissent une case, haut et bas changent sa couleur, et OK pour essayer.`,
+    result:     (g, b) => g === 0 && b === 0 ? "Aucune de ces couleurs n'est dans le code." : `${g} bien placée${g > 1 ? "s" : ""}, et ${b} mal placée${b > 1 ? "s" : ""}.`,
+    youWin:     n => `Bravo ! Vous avez trouvé le code en ${n} essai${n > 1 ? "s" : ""} !`,
+    youLose:    "Presque ! Voici le code.",
+    pressAgain: "Appuyez sur une touche pour un nouveau code.",
+  },
+  nl: {
+    start:      n => `Zoek de geheime code van ${n} kleuren! Links en rechts kiezen een vakje, omhoog en omlaag veranderen de kleur, en OK om te proberen.`,
+    result:     (g, b) => g === 0 && b === 0 ? "Geen van deze kleuren zit in de code." : `${g} goed geplaatst, en ${b} verkeerd geplaatst.`,
+    youWin:     n => `Goed gedaan! U heeft de code gevonden in ${n} ${n === 1 ? "poging" : "pogingen"}!`,
+    youLose:    "Bijna! Dit is de code.",
+    pressAgain: "Druk een toets in voor een nieuwe code.",
+  },
+}[LANG];
+
+let _voice = null, _ttsReady = false;
+function _pickVoice() {
+  const vv = window.speechSynthesis.getVoices();
+  _voice = vv.find(v => v.lang === SPEECH_LANG  && v.localService)
+        || vv.find(v => v.lang.startsWith(LANG) && v.localService)
+        || vv.find(v => v.lang === SPEECH_LANG)
+        || vv.find(v => v.lang.startsWith(LANG))
+        || null;
+}
+function ensureTTS() {
+  if (!VOICE || _ttsReady || !window.speechSynthesis) return;
+  _ttsReady = true;
+  const init = () => _pickVoice();
+  if (window.speechSynthesis.getVoices().length) init();
+  else window.speechSynthesis.addEventListener('voiceschanged', init, { once: true });
+}
+
+// Inside EldaTV the TV speaks for the game: "elda_hello" → "elda_host" {speech}; "elda_speak" → "elda_spoken".
+// Anywhere else (a phone, a PC) the browser's own speech is used.
+const EldaHostSpeech = (() => {
+  let available = false, seq = 0;
+  const pending = new Map();
+  const settleAll = () => { pending.forEach(r => r()); pending.clear(); };
+  window.addEventListener("message", (e) => {
+    if (e.source !== window.parent || window.parent === window) return;
+    const d = e.data || {};
+    if (d.type === "elda_host" && d.speech) available = true;
+    else if (d.type === "elda_spoken" && pending.has(d.id)) { pending.get(d.id)(); pending.delete(d.id); }
+  });
+  if (window.parent !== window) window.parent.postMessage({ type: "elda_hello" }, "*");
+  function speak(text) {
+    settleAll();
+    const id = ++seq;
+    return new Promise(resolve => {
+      pending.set(id, resolve);
+      window.parent.postMessage({ type: "elda_speak", id, text }, "*");
+      setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve(); } }, 10000);
+    });
+  }
+  return { get available() { return available; }, speak };
+})();
+
+function speak(text) {
+  if (VOICE && EldaHostSpeech.available) return EldaHostSpeech.speak(text);
+  if (!VOICE || !window.speechSynthesis) return Promise.resolve();
+  window.speechSynthesis.cancel();
+  return new Promise(resolve => {
+    const u = new SpeechSynthesisUtterance(text);
+    if (_voice) u.voice = _voice;
+    u.lang = SPEECH_LANG; u.rate = 1.05; u.volume = 1.0;
+    u.onend = resolve; u.onerror = resolve;
+    window.speechSynthesis.speak(u);
+  });
+}
+
+// ── Audio ──────────────────────────────────────────────────────────────────
+let audioCtx = null;
+function getCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+function unlockAudio() { if (audioCtx?.state === "suspended") audioCtx.resume(); }
+function beep(freq, type, duration, volume = 0.35, startDelay = 0) {
+  try {
+    const ctx = getCtx(), osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = type; osc.frequency.value = freq;
+    const t = ctx.currentTime + startDelay;
+    gain.gain.setValueAtTime(volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    osc.start(t); osc.stop(t + duration);
+  } catch (_) {}
+}
+function playTick()  { beep(620, "sine", 0.05, 0.14); }
+function playBump()  { beep(160, "sine", 0.10, 0.18); }
+function playTry(g)  { beep(440 + g * 90, "sine", 0.16, 0.3); }
+function playWin()   { [[523,0],[659,.13],[784,.26],[1046,.40]].forEach(([f,d]) => beep(f,"sine",.28,.4,d)); }
+function playLose()  { [[392,0],[330,.18],[262,.36]].forEach(([f,d]) => beep(f,"sine",.3,.3,d)); }
+
+// ── Game constants ─────────────────────────────────────────────────────────
+// ?size=3|4|5 — spaces in the code (4 by default); the colours are always two more than the spaces (5, 6 or 7).
+// ?repeat=1 — the code may use a colour more than once (not by default: easier).
+const SLOTS   = (() => { const v = parseInt(PARAMS.get("size") || "4", 10); return [3, 4, 5].includes(v) ? v : 4; })();
+const REPEAT  = PARAMS.get("repeat") === "1";
+const NCOL    = SLOTS + 2;
+const TRIES   = 10;
+// each colour with its own symbol (told apart without the colour, too); dark symbols on the light colours
+const COLOURS = [
+  { bg: "#e5395a", fg: "#fff",    sym: "♥" },
+  { bg: "#3b82f6", fg: "#fff",    sym: "●" },
+  { bg: "#22bb55", fg: "#fff",    sym: "▲" },
+  { bg: "#ffd23f", fg: "#3a2a00", sym: "★" },
+  { bg: "#a259e6", fg: "#fff",    sym: "◆" },
+  { bg: "#ff8a1f", fg: "#3a1a00", sym: "■" },
+  { bg: "#22c7d6", fg: "#003a40", sym: "✚" },
+].slice(0, NCOL);
+
+// ── State ──────────────────────────────────────────────────────────────────
+let secret  = [];      // the code: colour indexes
+let tries   = [];      // [{guess, good, near}]
+let current = [];      // the try being made: colour index or -1 (empty)
+let cursor  = 0;       // the space ← → are on
+let phase   = "play";  // play | won | lost
+
+// ── DOM ────────────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const statusEl = $("status"), boardEl = $("board"), secretEl = $("secret-row"), paletteEl = $("palette");
+$("title-el").textContent = T.title;
+$("legend").innerHTML = T.legend + "<br><br>" + T.keys;
+$("try-btn").textContent = T.tryBtn;
+
+function setStatus(text, cls) { statusEl.textContent = text; statusEl.className = cls; }
+
+function pegEl(c, extra = "") {
+  const d = document.createElement("div");
+  d.className = "peg " + extra;
+  if (c >= 0) {
+    d.style.background = COLOURS[c].bg; d.style.color = COLOURS[c].fg; d.textContent = COLOURS[c].sym;
+    d.title = T.colours[c];
+  } else d.classList.add("empty");
+  return d;
+}
+
+function scoreOf(guess) {
+  let good = 0;
+  const restS = {}, restG = {};
+  guess.forEach((g, i) => {
+    if (g === secret[i]) good++;
+    else { restS[secret[i]] = (restS[secret[i]] || 0) + 1; restG[g] = (restG[g] || 0) + 1; }
+  });
+  let near = 0;
+  Object.keys(restG).forEach(c => { near += Math.min(restG[c], restS[c] || 0); });
+  return { good, near };
+}
+
+function render() {
+  boardEl.innerHTML = "";
+  for (let r = 0; r < TRIES; r++) {
+    const row = document.createElement("div");
+    row.className = "row";
+    const n = document.createElement("span"); n.className = "n"; n.textContent = String(r + 1);
+    row.appendChild(n);
+    const fb = document.createElement("div"); fb.className = "fb";
+    if (r < tries.length) {
+      tries[r].guess.forEach(c => row.appendChild(pegEl(c)));
+      const { good, near } = tries[r];
+      if (good === 0 && near === 0) fb.innerHTML = '<span class="none">—</span>';
+      else fb.innerHTML = `<span class="good">● ${good}</span><span class="near">○ ${near}</span>`;
+    } else if (r === tries.length && phase === "play") {
+      row.classList.add("current");
+      current.forEach((c, i) => row.appendChild(pegEl(c, i === cursor ? "cursor" : "")));
+    } else {
+      row.classList.add("future");
+      for (let i = 0; i < SLOTS; i++) row.appendChild(pegEl(-1));
+    }
+    row.appendChild(fb);
+    boardEl.appendChild(row);
+  }
+  // the secret: "?" until the end
+  secretEl.innerHTML = "";
+  const lab = document.createElement("span"); lab.className = "label"; lab.textContent = T.secret;
+  secretEl.appendChild(lab);
+  secret.forEach(c => {
+    if (phase === "play") { const p = pegEl(-1, "hidden"); p.classList.remove("empty"); p.textContent = "?"; secretEl.appendChild(p); }
+    else secretEl.appendChild(pegEl(c));
+  });
+  // the colours, the one in the space under the cursor marked
+  paletteEl.innerHTML = "";
+  COLOURS.forEach((col, i) => {
+    const it = document.createElement("div");
+    it.className = "item" + (phase === "play" && current[cursor] === i ? " on" : "");
+    it.appendChild(pegEl(i));
+    const t = document.createElement("span"); t.textContent = T.colours[i];
+    it.appendChild(t);
+    it.addEventListener("click", () => { if (phase === "play") { current[cursor] = i; playTick(); render(); } });
+    paletteEl.appendChild(it);
+  });
+  $("try-btn").disabled = phase !== "play" || current.includes(-1);
+}
+
+// ── Play ───────────────────────────────────────────────────────────────────
+function moveCursor(d) {
+  const next = Math.max(0, Math.min(SLOTS - 1, cursor + d));
+  if (next === cursor) { playBump(); return; }
+  cursor = next; playTick(); render();
+}
+// ↑ the next colour, ↓ the one before (an empty space starts at the first / the last)
+function changeColour(d) {
+  const c = current[cursor];
+  current[cursor] = c < 0 ? (d > 0 ? 0 : NCOL - 1) : (c + d + NCOL) % NCOL;
+  playTick(); render();
+}
+
+function tryIt() {
+  if (phase !== "play") return;
+  if (current.includes(-1)) {
+    playBump();
+    setStatus(T.incomplete, "lose");
+    cursor = current.indexOf(-1);
+    render();
+    setTimeout(() => { if (phase === "play") setStatus(T.yourTurn(tries.length + 1), "your-turn"); }, 1800);
+    return;
+  }
+  const guess = current.slice();
+  const { good, near } = scoreOf(guess);
+  tries.push({ guess, good, near });
+  if (good === SLOTS) { win(); return; }
+  if (tries.length >= TRIES) { lose(); return; }
+  // the next try starts from this one: change only what needs changing (fewer presses)
+  cursor = 0;
+  playTry(good);
+  setStatus(T.result(good, near), "result");
+  speak(TV.result(good, near));
+  render();
+  setTimeout(() => { if (phase === "play" && statusEl.className === "result") setStatus(T.yourTurn(tries.length + 1), "your-turn"); }, 2600);
+}
+
+function win() {
+  phase = "won";
+  render();
+  setStatus(T.youWin(tries.length), "win");
+  playWin();
+  speak(TV.youWin(tries.length));
+  setTimeout(() => { if (phase === "won") { setStatus(T.pressAgain, "idle"); speak(TV.pressAgain); } }, 2600);
+}
+function lose() {
+  phase = "lost";
+  render();
+  setStatus(T.youLose, "lose");
+  playLose();
+  speak(TV.youLose);
+  setTimeout(() => { if (phase === "lost") { setStatus(T.pressAgain, "idle"); speak(TV.pressAgain); } }, 3200);
+}
+
+function newGame() {
+  ensureTTS();
+  const pool = [...Array(NCOL).keys()];
+  secret = [];
+  for (let i = 0; i < SLOTS; i++) {
+    if (REPEAT) secret.push(Math.floor(Math.random() * NCOL));
+    else secret.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  }
+  tries = [];
+  current = Array(SLOTS).fill(-1);
+  cursor = 0;
+  phase = "play";
+  render();
+  setStatus(T.yourTurn(1), "your-turn");
+  speak(TV.start(SLOTS));
+}
+
+function back() { window.parent.postMessage({ type: "elda_back" }, "*"); }
+
+// ── Keyboard ───────────────────────────────────────────────────────────────
+document.addEventListener("keydown", e => {
+  unlockAudio();
+  ensureTTS();
+  if (e.key === "Escape" || e.key === "Backspace") { e.preventDefault(); back(); return; }
+  if (phase !== "play") { newGame(); return; }
+  switch (e.key) {
+    case "ArrowLeft":  e.preventDefault(); moveCursor(-1);   break;
+    case "ArrowRight": e.preventDefault(); moveCursor(+1);   break;
+    case "ArrowUp":    e.preventDefault(); changeColour(+1); break;
+    case "ArrowDown":  e.preventDefault(); changeColour(-1); break;
+    case "Enter":
+    case " ":          e.preventDefault(); tryIt(); break;
+  }
+});
+
+// a click on a space of the current try selects it (a mouse or a touch screen); the colours are clicked beside
+boardEl.addEventListener("click", (e) => {
+  if (phase !== "play") { newGame(); return; }
+  const row = e.target.closest(".row.current"), peg = e.target.closest(".peg");
+  if (!row || !peg) return;
+  const i = [...row.querySelectorAll(".peg")].indexOf(peg);
+  if (i >= 0) { cursor = i; playTick(); render(); }
+});
+$("try-btn").addEventListener("click", tryIt);
+
+// ── Gamepad (and Elda's IR remote, which EldaTV presents as a gamepad) ─────────
+// Every connected gamepad counts, not just slot 0 (see memory/index.html).
+function eldaPad() {
+  const pads = [...(navigator.getGamepads?.() || [])].filter(p => p && p.connected);
+  if (pads.length <= 1) return pads[0] || null;
+  const n = Math.max(...pads.map(p => p.buttons.length));
+  return {
+    buttons: Array.from({ length: n }, (_, i) => ({ pressed: pads.some(p => p.buttons[i]?.pressed) })),
+    axes: [0, 1].map(a => pads.reduce((v, p) => Math.abs(p.axes[a] || 0) > Math.abs(v) ? p.axes[a] : v, 0)),
+  };
+}
+let _gpPrev = [];
+function pollGamepad() {
+  const gp = eldaPad();
+  if (gp) {
+    unlockAudio();
+    const hit = i => gp.buttons[i]?.pressed && !_gpPrev[i];
+    const L = hit(14) || (gp.axes[0] < -.5 && !_gpPrev.axL), R = hit(15) || (gp.axes[0] > .5 && !_gpPrev.axR);
+    const U = hit(12) || (gp.axes[1] < -.5 && !_gpPrev.axU), D = hit(13) || (gp.axes[1] > .5 && !_gpPrev.axD);
+    if (hit(1) || hit(9)) back();
+    else if (phase !== "play") { if (L || R || U || D || hit(0) || hit(2) || hit(3)) newGame(); }
+    else {
+      if (L) moveCursor(-1);
+      if (R) moveCursor(+1);
+      if (U) changeColour(+1);
+      if (D) changeColour(-1);
+      if (hit(0)) tryIt();
+    }
+    _gpPrev = gp.buttons.map(b => b.pressed);
+    _gpPrev.axL = gp.axes[0] < -.5;
+    _gpPrev.axR = gp.axes[0] >  .5;
+    _gpPrev.axU = gp.axes[1] < -.5;
+    _gpPrev.axD = gp.axes[1] >  .5;
+  }
+  requestAnimationFrame(pollGamepad);
+}
+requestAnimationFrame(pollGamepad);
+
+// ── Start ──────────────────────────────────────────────────────────────────
+newGame();
+</script>
+</body>
+</html>

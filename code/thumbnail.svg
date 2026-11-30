@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300" role="img" aria-label="Secret Code">
+<defs><radialGradient id="bg" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#1b1b3a"/><stop offset="1" stop-color="#0e0e1c"/></radialGradient></defs>
+<rect width="400" height="300" fill="url(#bg)"/>
+<rect x="58" y="30" width="284" height="240" rx="16" fill="#16163a" stroke="#2a2a5a" stroke-width="3"/>
+<g font-family="Segoe UI, Arial, sans-serif" font-weight="900" text-anchor="middle" dominant-baseline="central" font-size="20">
+  <!-- try 1 -->
+  <circle cx="92" cy="64" r="19" fill="#e5395a"/><text x="92" y="65" fill="#fff">♥</text>
+  <circle cx="140" cy="64" r="19" fill="#3b82f6"/><text x="140" y="65" fill="#fff">●</text>
+  <circle cx="188" cy="64" r="19" fill="#22bb55"/><text x="188" y="65" fill="#fff">▲</text>
+  <circle cx="236" cy="64" r="19" fill="#ffd23f"/><text x="236" y="65" fill="#3a2a00">★</text>
+  <text x="290" y="65" fill="#00c897" font-size="22">●1</text><text x="322" y="65" fill="#ff9a2e" font-size="22">○2</text>
+  <!-- try 2 -->
+  <circle cx="92" cy="116" r="19" fill="#ffd23f"/><text x="92" y="117" fill="#3a2a00">★</text>
+  <circle cx="140" cy="116" r="19" fill="#e5395a"/><text x="140" y="117" fill="#fff">♥</text>
+  <circle cx="188" cy="116" r="19" fill="#ff8a1f"/><text x="188" y="117" fill="#3a1a00">■</text>
+  <circle cx="236" cy="116" r="19" fill="#3b82f6"/><text x="236" y="117" fill="#fff">●</text>
+  <text x="290" y="117" fill="#00c897" font-size="22">●3</text><text x="322" y="117" fill="#ff9a2e" font-size="22">○0</text>
+  <!-- the try being made -->
+  <rect x="68" y="146" width="264" height="52" rx="12" fill="#24244e" stroke="#6c63ff" stroke-width="3"/>
+  <circle cx="92" cy="172" r="19" fill="#ffd23f"/><text x="92" y="173" fill="#3a2a00">★</text>
+  <circle cx="140" cy="172" r="19" fill="#e5395a"/><text x="140" y="173" fill="#fff">♥</text>
+  <circle cx="188" cy="172" r="19" fill="#ff8a1f"/><text x="188" y="173" fill="#3a1a00">■</text>
+  <circle cx="236" cy="172" r="19" fill="none" stroke="#fff" stroke-width="4"/>
+  <!-- the secret -->
+  <g fill="#2a2a5a" stroke="#3a3a72" stroke-width="2"><circle cx="92" cy="232" r="19"/><circle cx="140" cy="232" r="19"/><circle cx="188" cy="232" r="19"/><circle cx="236" cy="232" r="19"/></g>
+  <g fill="#8a8ac0" font-size="22"><text x="92" y="233">?</text><text x="140" y="233">?</text><text x="188" y="233">?</text><text x="236" y="233">?</text></g>
+</g>
+<g transform="translate(300 214)" fill="none" stroke="#e0e0e0" stroke-width="4" stroke-linecap="round"><rect x="-12" y="4" width="24" height="20" rx="4" fill="#e0e0e0" stroke="none"/><path d="M-7 5 v-7 a7 7 0 0 1 14 0 v7"/></g>
+</svg>

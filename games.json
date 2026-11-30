@@ -196,5 +196,84 @@
         ]
       }
     ]
+  },
+  {
+    "id": "code",
+    "label": "Secret Code",
+    "labels": {
+      "en": "Secret Code",
+      "fr": "Code secret",
+      "nl": "Geheime code"
+    },
+    "description": {
+      "en": "Find the hidden code of colours in 10 tries. After each try you see how many colours are in the right place, and how many are in the code but elsewhere.",
+      "fr": "Trouvez le code de couleurs caché en 10 essais. Après chaque essai, vous voyez combien de couleurs sont à la bonne place, et combien sont dans le code mais ailleurs.",
+      "nl": "Zoek de verborgen kleurencode in 10 pogingen. Na elke poging ziet u hoeveel kleuren op de goede plaats staan, en hoeveel in de code zitten maar ergens anders."
+    },
+    "thumbnail": "code/thumbnail.svg",
+    "options": [
+      {
+        "param": "size",
+        "label": {
+          "en": "Difficulty",
+          "fr": "Difficulté",
+          "nl": "Moeilijkheid"
+        },
+        "default": "4",
+        "choices": [
+          {
+            "value": "3",
+            "label": {
+              "en": "Easy — 3 colours to find",
+              "fr": "Facile — 3 couleurs à trouver",
+              "nl": "Makkelijk — 3 kleuren te vinden"
+            }
+          },
+          {
+            "value": "4",
+            "label": {
+              "en": "Medium — 4 colours to find",
+              "fr": "Moyen — 4 couleurs à trouver",
+              "nl": "Gemiddeld — 4 kleuren te vinden"
+            }
+          },
+          {
+            "value": "5",
+            "label": {
+              "en": "Hard — 5 colours to find",
+              "fr": "Difficile — 5 couleurs à trouver",
+              "nl": "Moeilijk — 5 kleuren te vinden"
+            }
+          }
+        ]
+      },
+      {
+        "param": "repeat",
+        "label": {
+          "en": "A colour can come back",
+          "fr": "Une couleur peut revenir",
+          "nl": "Een kleur kan terugkomen"
+        },
+        "default": "0",
+        "choices": [
+          {
+            "value": "0",
+            "label": {
+              "en": "No (easier)",
+              "fr": "Non (plus facile)",
+              "nl": "Nee (makkelijker)"
+            }
+          },
+          {
+            "value": "1",
+            "label": {
+              "en": "Yes",
+              "fr": "Oui",
+              "nl": "Ja"
+            }
+          }
+        ]
+      }
+    ]
   }
 ]
