@@ -88,5 +88,20 @@
       "nl": "Verplaats en draai de vallende stukken om volledige rijen te maken voordat de stapel de bovenkant bereikt."
     },
     "thumbnail": "tetris/thumbnail.svg"
+  },
+  {
+    "id": "puzzle",
+    "label": "Photo Puzzle",
+    "labels": {
+      "en": "Photo Puzzle",
+      "fr": "Puzzle photo",
+      "nl": "Fotopuzzel"
+    },
+    "description": {
+      "en": "One of the family's photos, cut into pieces and mixed up. Slide the pieces with the arrows until the photo is whole again.",
+      "fr": "Une photo de la famille, découpée en morceaux et mélangée. Faites glisser les pièces avec les flèches jusqu'à ce que la photo soit complète.",
+      "nl": "Een foto van de familie, in stukjes geknipt en door elkaar gehaald. Schuif de stukjes met de pijltjes tot de foto weer heel is."
+    },
+    "thumbnail": "puzzle/thumbnail.svg"
   }
 ]

@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Photo Puzzle</title>
+<style>
+  :root {
+    --bg:      #0e0e1c;
+    --cover:   #16163a;
+    --face:    #1e1e40;
+    --accent:  #6c63ff;
+    --matched: #00c897;
+    --green:   #22bb33;
+    --red:     #dd2200;
+    --dim:     #555;
+    --text:    #e0e0e0;
+    /* the board: as big as the screen allows under the title and the status line */
+    --board:   min(64vh, 60vw);
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', Arial, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; user-select: none;
+  }
+  #game {
+    display: flex; flex-direction: column;
+    align-items: center; gap: 0.7rem;
+    padding: 0.5rem;
+  }
+  h1 { font-size: 3rem; font-weight: 900; letter-spacing: .06em; }
+  #status {
+    font-size: 2.2rem; font-weight: 700; min-height: 2.7rem;
+    text-align: center; letter-spacing: .02em;
+    transition: color .25s;
+  }
+  #status.your-turn { color: #4488ff; }
+  #status.look      { color: var(--text); }
+  #status.win       { color: var(--green); }
+  #status.idle      { color: var(--dim); }
+
+  #play { display: flex; align-items: center; gap: 2rem; }
+
+  /* The board: the tiles are placed with transforms, so a slide is animated */
+  #board {
+    position: relative;
+    width: var(--board); height: var(--board);
+    border-radius: 14px;
+    background: var(--cover);
+    border: 2px solid #2a2a5a;
+    overflow: hidden;
+  }
+  .tile {
+    position: absolute; left: 0; top: 0;
+    border: 3px solid var(--cover);           /* the gaps between the pieces */
+    border-radius: 12px;
+    background-repeat: no-repeat;
+    background-origin: border-box;
+    transition: transform .22s ease;
+  }
+  #board.instant .tile { transition: none; }
+  .tile .num {
+    position: absolute; left: 6px; top: 6px;
+    min-width: 1.9rem; height: 1.9rem; padding: 0 .35rem;
+    border-radius: 1rem;
+    background: rgba(14, 14, 28, .72); color: #fff;
+    font-size: 1.15rem; font-weight: 800; line-height: 1.9rem; text-align: center;
+  }
+  #board.solved .num, #board.nonum .num { display: none; }
+  #board.solved .tile { border-width: 0; border-radius: 0; }
+  /* the empty space: easy to find */
+  #gap {
+    position: absolute; left: 0; top: 0;
+    border: 3px dashed var(--accent);
+    border-radius: 12px;
+    margin: 3px;
+    transition: transform .22s ease;
+  }
+  #board.instant #gap { transition: none; }
+  #board.solved #gap { display: none; }
+
+  /* The whole photo: over the board while it is shown (start, OK, the end) */
+  #whole {
+    position: absolute; inset: 0;
+    background-size: cover; background-position: center;
+    opacity: 0; transition: opacity .35s ease;
+    pointer-events: none;
+  }
+  #board.showing #whole { opacity: 1; }
+  #board.solved { border-color: var(--matched); box-shadow: 0 0 18px 5px #00c89755; }
+
+  /* the model, beside the board */
+  #model-box { display: flex; flex-direction: column; align-items: center; gap: .5rem; }
+  #model {
+    width: calc(var(--board) * 0.42); height: calc(var(--board) * 0.42);
+    border-radius: 12px; border: 2px solid #333366;
+    background-size: cover; background-position: center;
+  }
+  #model-label { color: var(--dim); font-size: 1.1rem; }
+
+  #meta {
+    display: flex; align-items: center; gap: 1.4rem;
+    color: var(--dim); font-size: 0.9rem;
+  }
+  #moves { font-size: 1.5rem; color: var(--text); font-weight: 700; }
+</style>
+</head>
+<body>
+<div id="game">
+  <h1 id="title-el"></h1>
+  <div id="status" class="idle"></div>
+  <div id="play">
+    <div id="board" class="instant"><div id="gap"></div><div id="whole"></div></div>
+    <div id="model-box"><div id="model"></div><span id="model-label"></span></div>
+  </div>
+  <div id="meta">
+    <span id="moves"></span>
+    <span id="hint"></span>
+  </div>
+</div>
+
+<script>
+// ── i18n ──────────────────────────────────────────────────────────────────
+const PARAMS = new URLSearchParams(location.search);
+const LANG = (() => {
+  const l = (PARAMS.get("lang") || "en").split(/[-_]/)[0].toLowerCase();
+  return ["fr", "nl"].includes(l) ? l : "en";
+})();
+
+const T = {
+  en: {
+    title:      "Photo Puzzle",
+    loading:    "One moment…",
+    look:       "Look carefully at the photo",
+    yourTurn:   "Put the photo back together",
+    whole:      "The whole photo",
+    youWin:     "Well done! 🎉",
+    pressAgain: "Press any key for another photo",
+    model:      "The photo",
+    moves:      n => `${n} ${n === 1 ? "move" : "moves"}`,
+    hint:       "↑ ↓ ← →  slide a piece into the empty space   OK  see the photo",
+  },
+  fr: {
+    title:      "Puzzle photo",
+    loading:    "Un instant…",
+    look:       "Regardez bien la photo",
+    yourTurn:   "Remettez la photo en ordre",
+    whole:      "La photo entière",
+    youWin:     "Bravo ! 🎉",
+    pressAgain: "Appuyez sur une touche pour une autre photo",
+    model:      "La photo",
+    moves:      n => `${n} ${n === 1 ? "coup" : "coups"}`,
+    hint:       "↑ ↓ ← →  glisser une pièce dans la case vide   OK  voir la photo",
+  },
+  nl: {
+    title:      "Fotopuzzel",
+    loading:    "Een ogenblik…",
+    look:       "Kijk goed naar de foto",
+    yourTurn:   "Zet de foto weer in elkaar",
+    whole:      "De hele foto",
+    youWin:     "Goed gedaan! 🎉",
+    pressAgain: "Druk een toets in voor een andere foto",
+    model:      "De foto",
+    moves:      n => `${n} ${n === 1 ? "zet" : "zetten"}`,
+    hint:       "↑ ↓ ← →  een stukje naar het lege vak schuiven   OK  de foto zien",
+  },
+}[LANG];
+
+// ── Text-to-speech ────────────────────────────────────────────────────────
+const VOICE = PARAMS.get("voice") !== "0";
+const SPEECH_LANG = { en: "en-US", fr: "fr-FR", nl: "nl-NL" }[LANG];
+
+const TV = {
+  en: {
+    look:       "Here is the photo. Look carefully!",
+    yourTurn:   "Put the photo back together! The arrows slide a piece into the empty space. Press OK to see the whole photo.",
+    youWin:     "Well done! The photo is complete!",
+    pressAgain: "Press any key for another photo.",
+  },
+  fr: {
+    look:       "Voici la photo. Regardez bien !",
+    yourTurn:   "Remettez la photo en ordre ! Les flèches font glisser une pièce dans la case vide. Appuyez sur OK pour revoir la photo entière.",
+    youWin:     "Bravo ! La photo est complète !",
+    pressAgain: "Appuyez sur une touche pour une autre photo.",
+  },
+  nl: {
+    look:       "Hier is de foto. Kijk goed!",
+    yourTurn:   "Zet de foto weer in elkaar! De pijltjes schuiven een stukje naar het lege vak. Druk op OK om de hele foto te zien.",
+    youWin:     "Goed gedaan! De foto is compleet!",
+    pressAgain: "Druk een toets in voor een andere foto.",
+  },
+}[LANG];
+
+let _voice = null, _ttsReady = false;
+
+function _pickVoice() {
+  const vv = window.speechSynthesis.getVoices();
+  _voice = vv.find(v => v.lang === SPEECH_LANG  && v.localService)
+        || vv.find(v => v.lang.startsWith(LANG) && v.localService)
+        || vv.find(v => v.lang === SPEECH_LANG)
+        || vv.find(v => v.lang.startsWith(LANG))
+        || null;
+}
+
+function ensureTTS() {
+  if (!VOICE || _ttsReady || !window.speechSynthesis) return;
+  _ttsReady = true;
+  const init = () => {
+    _pickVoice();
+    for (const text of Object.values(TV)) {
+      const u = new SpeechSynthesisUtterance(text);
+      if (_voice) u.voice = _voice;
+      u.lang = SPEECH_LANG; u.volume = 0; u.rate = 1.5;
+      window.speechSynthesis.speak(u);
+    }
+  };
+  if (window.speechSynthesis.getVoices().length) init();
+  else window.speechSynthesis.addEventListener('voiceschanged', init, { once: true });
+}
+
+// Inside EldaTV the TV speaks for the game (and hands it the family's photos, below). EldaTV answers "elda_hello"
+// with "elda_host" {speech, photos}, says what "elda_speak" sends and reports "elda_spoken" when done. Anywhere
+// else (a phone, a PC) the browser's own speech is used.
+const EldaHostSpeech = (() => {
+  let available = false, seq = 0;
+  const pending = new Map();                      // id → resolve
+  const settleAll = () => { pending.forEach(r => r()); pending.clear(); };
+  window.addEventListener("message", (e) => {
+    if (e.source !== window.parent || window.parent === window) return;
+    const d = e.data || {};
+    if (d.type === "elda_host" && d.speech) available = true;
+    else if (d.type === "elda_spoken" && pending.has(d.id)) { pending.get(d.id)(); pending.delete(d.id); }
+  });
+  if (window.parent !== window) window.parent.postMessage({ type: "elda_hello" }, "*");
+  function speak(text) {
+    settleAll();
+    const id = ++seq;
+    return new Promise(resolve => {
+      pending.set(id, resolve);
+      window.parent.postMessage({ type: "elda_speak", id, text }, "*");
+      setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve(); } }, 10000);
+    });
+  }
+  function cancel() { settleAll(); window.parent.postMessage({ type: "elda_speak_cancel" }, "*"); }
+  return { get available() { return available; }, speak, cancel };
+})();
+
+function speak(text) {
+  if (VOICE && EldaHostSpeech.available) return EldaHostSpeech.speak(text);
+  if (!VOICE || !window.speechSynthesis) return Promise.resolve();
+  window.speechSynthesis.cancel();
+  return new Promise(resolve => {
+    const u = new SpeechSynthesisUtterance(text);
+    if (_voice) u.voice = _voice;
+    u.lang = SPEECH_LANG; u.rate = 1.05; u.volume = 1.0;
+    u.onend = resolve; u.onerror = resolve;
+    window.speechSynthesis.speak(u);
+  });
+}
+
+// ── Audio ──────────────────────────────────────────────────────────────────
+let audioCtx = null;
+function getCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+function unlockAudio() { if (audioCtx?.state === "suspended") audioCtx.resume(); }
+
+function beep(freq, type, duration, volume = 0.35, startDelay = 0) {
+  try {
+    const ctx = getCtx(), osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = type; osc.frequency.value = freq;
+    const t = ctx.currentTime + startDelay;
+    gain.gain.setValueAtTime(volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    osc.start(t); osc.stop(t + duration);
+  } catch (_) {}
+}
+function playSlide()  { beep(620, "sine", 0.06, 0.16); }
+function playBump()   { beep(160, "sine", 0.10, 0.18); }     // no piece on that side of the empty space
+function playWin()    { [[523,0],[659,.13],[784,.26],[1046,.40]].forEach(([f,d]) => beep(f,"sine",.28,.4,d)); }
+
+// ── The picture: one of the family's photos (from EldaTV), else one drawn here ─────────────────────────
+// "elda_photo" {id} to EldaTV's page → {id, blob} (a slideshow photo, upright, ≤ 1024 px) or {id, none}.
+// No answer (an older EldaTV, or the game opened outside Elda): the drawn picture.
+const PHOTO_WAIT_MS = 3000;
+let _photoSeq = 0;
+function askHostPhoto() {
+  if (window.parent === window) return Promise.resolve(null);
+  const id = ++_photoSeq;
+  return new Promise(resolve => {
+    const done = (v) => { window.removeEventListener("message", on); clearTimeout(timer); resolve(v); };
+    const on = (e) => {
+      if (e.source !== window.parent) return;
+      const d = e.data || {};
+      if (d.type === "elda_photo" && d.id === id) done(d.blob instanceof Blob ? d.blob : null);
+    };
+    const timer = setTimeout(() => done(null), PHOTO_WAIT_MS);
+    window.addEventListener("message", on);
+    window.parent.postMessage({ type: "elda_photo", id }, "*");
+  });
+}
+
+const SIDE_PX = 900;                       // the square picture the tiles are cut from
+
+// A photo cut to a square: the middle of a landscape one, the upper part of a portrait one (faces are there)
+async function squareFromBlob(blob) {
+  const img = await createImageBitmap(blob);
+  const s = Math.min(img.width, img.height);
+  const sx = (img.width - s) / 2;
+  const sy = img.height > img.width ? (img.height - s) * 0.25 : (img.height - s) / 2;
+  const c = document.createElement("canvas");
+  c.width = c.height = SIDE_PX;
+  c.getContext("2d").drawImage(img, sx, sy, s, s, 0, 0, SIDE_PX, SIDE_PX);
+  img.close?.();
+  return c;
+}
+
+// The game's own picture: a sunny countryside, with clear shapes in every part so each piece is recognisable
+function drawnPicture() {
+  const c = document.createElement("canvas");
+  c.width = c.height = SIDE_PX;
+  const g = c.getContext("2d"), S = SIDE_PX;
+  const sky = g.createLinearGradient(0, 0, 0, S * .6);
+  sky.addColorStop(0, "#5aa9e6"); sky.addColorStop(1, "#bfe3ff");
+  g.fillStyle = sky; g.fillRect(0, 0, S, S);
+  // sun
+  g.fillStyle = "#ffd23f"; g.beginPath(); g.arc(S * .8, S * .17, S * .09, 0, 7); g.fill();
+  g.strokeStyle = "#ffd23f"; g.lineWidth = S * .012;
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6;
+    g.beginPath(); g.moveTo(S * .8 + Math.cos(a) * S * .12, S * .17 + Math.sin(a) * S * .12);
+    g.lineTo(S * .8 + Math.cos(a) * S * .16, S * .17 + Math.sin(a) * S * .16); g.stroke();
+  }
+  // clouds
+  g.fillStyle = "#ffffff";
+  [[.2, .14], [.45, .24]].forEach(([x, y]) => {
+    [[0, 0, .06], [.06, -.02, .07], [.13, 0, .055]].forEach(([dx, dy, r]) => {
+      g.beginPath(); g.arc(S * (x + dx), S * (y + dy), S * r, 0, 7); g.fill();
+    });
+  });
+  // hills
+  g.fillStyle = "#3f9b4f"; g.beginPath(); g.moveTo(0, S * .62);
+  g.quadraticCurveTo(S * .3, S * .42, S * .62, S * .6); g.quadraticCurveTo(S * .85, S * .5, S, S * .58);
+  g.lineTo(S, S); g.lineTo(0, S); g.fill();
+  g.fillStyle = "#57b85f"; g.beginPath(); g.moveTo(0, S * .78);
+  g.quadraticCurveTo(S * .5, S * .62, S, S * .8); g.lineTo(S, S); g.lineTo(0, S); g.fill();
+  // house
+  g.fillStyle = "#f4e3c1"; g.fillRect(S * .14, S * .5, S * .26, S * .2);
+  g.fillStyle = "#c8442f"; g.beginPath(); g.moveTo(S * .11, S * .51); g.lineTo(S * .27, S * .37);
+  g.lineTo(S * .43, S * .51); g.fill();
+  g.fillStyle = "#7a4a2a"; g.fillRect(S * .24, S * .59, S * .06, S * .11);
+  g.fillStyle = "#6fb7e8"; g.fillRect(S * .17, S * .54, S * .05, S * .05); g.fillRect(S * .32, S * .54, S * .05, S * .05);
+  // tree
+  g.fillStyle = "#7a4a2a"; g.fillRect(S * .7, S * .52, S * .04, S * .16);
+  g.fillStyle = "#2f7d3a"; g.beginPath(); g.arc(S * .72, S * .47, S * .1, 0, 7); g.fill();
+  g.fillStyle = "#e5395a";
+  [[.66, .44], [.76, .42], [.72, .5]].forEach(([x, y]) => { g.beginPath(); g.arc(S * x, S * y, S * .015, 0, 7); g.fill(); });
+  // flowers
+  const fl = ["#ffd23f", "#e5395a", "#ffffff", "#b06ad9"];
+  for (let i = 0; i < 14; i++) {
+    const x = S * (.05 + (i * .067) % .9), y = S * (.84 + ((i * 37) % 10) / 100);
+    g.fillStyle = fl[i % 4]; g.beginPath(); g.arc(x, y, S * .018, 0, 7); g.fill();
+    g.fillStyle = "#ffb000"; g.beginPath(); g.arc(x, y, S * .007, 0, 7); g.fill();
+  }
+  return c;
+}
+
+function canvasUrl(c) {
+  return new Promise(resolve => c.toBlob(b => resolve(b ? URL.createObjectURL(b) : c.toDataURL("image/jpeg", .9)),
+                                         "image/jpeg", 0.9));
+}
+
+// ── Game constants ─────────────────────────────────────────────────────────
+// ?size=3|4 — 3 × 3 (8 pieces, default) or 4 × 4 (15 pieces). ?numbers=0 hides the small numbers on the pieces.
+const N = (() => { const v = parseInt(PARAMS.get("size") || "3", 10); return [3, 4].includes(v) ? v : 3; })();
+const CELLS = N * N;
+const SHUFFLE_MOVES = { 3: 40, 4: 110 }[N];
+const LOOK_MS = 2600;                      // the whole photo shown before the pieces are mixed
+const PEEK_MS = 3000;                      // OK: the whole photo shown this long (or until the next key)
+
+// ── State ──────────────────────────────────────────────────────────────────
+let board    = [];      // board[cell] = the piece in that cell (piece i belongs in cell i), CELLS - 1 = empty
+let tiles    = [];      // the piece elements
+let moves    = 0;
+let phase    = "loading";   // loading | look | play | won
+let picUrl   = null;
+let peekTimer = null;
+const EMPTY  = CELLS - 1;
+
+// ── DOM ────────────────────────────────────────────────────────────────────
+const statusEl = document.getElementById("status");
+const boardEl  = document.getElementById("board");
+const gapEl    = document.getElementById("gap");
+const wholeEl  = document.getElementById("whole");
+const modelEl  = document.getElementById("model");
+
+document.getElementById("title-el").textContent   = T.title;
+document.getElementById("hint").textContent       = T.hint;
+document.getElementById("model-label").textContent = T.model;
+if (PARAMS.get("numbers") === "0") boardEl.classList.add("nonum");
+
+function setStatus(text, cls) { statusEl.textContent = text; statusEl.className = cls; }
+function updateMoves() { document.getElementById("moves").textContent = T.moves(moves); }
+
+function buildTiles() {
+  tiles.forEach(t => t.remove());
+  tiles = [];
+  const size = `calc(var(--board) / ${N})`;
+  for (let i = 0; i < EMPTY; i++) {
+    const t = document.createElement("div");
+    t.className = "tile";
+    t.style.width = t.style.height = size;
+    t.style.backgroundImage = `url("${picUrl}")`;
+    t.style.backgroundSize = `calc(var(--board) - 4px) calc(var(--board) - 4px)`;
+    t.style.backgroundPosition = `calc(-${i % N} * (var(--board) - 4px) / ${N}) calc(-${Math.floor(i / N)} * (var(--board) - 4px) / ${N})`;
+    const num = document.createElement("span");
+    num.className = "num"; num.textContent = String(i + 1);
+    t.appendChild(num);
+    boardEl.insertBefore(t, wholeEl);
+    tiles.push(t);
+  }
+  gapEl.style.width = gapEl.style.height = `calc(var(--board) / ${N} - 6px)`;
+}
+
+// the inner board is the board less its 2 px border on each side: the pieces fill exactly that
+function place() {
+  board.forEach((piece, cell) => {
+    const x = `calc(${cell % N} * (var(--board) - 4px) / ${N})`;
+    const y = `calc(${Math.floor(cell / N)} * (var(--board) - 4px) / ${N})`;
+    const el = piece === EMPTY ? gapEl : tiles[piece];
+    el.style.transform = `translate(${x}, ${y})`;
+  });
+}
+function resizeTiles() {
+  const size = `calc((var(--board) - 4px) / ${N})`;
+  tiles.forEach(t => { t.style.width = t.style.height = size; });
+  gapEl.style.width = gapEl.style.height = `calc((var(--board) - 4px) / ${N} - 6px)`;
+}
+
+const solved = () => board.every((p, i) => p === i);
+
+// ── Moves: an arrow pushes the piece beside the empty space into it ──────────
+// ← : the piece on the right of the empty space goes left; → : the one on its left; ↑ : the one below; ↓ : above.
+const FROM = { left: [0, 1], right: [0, -1], up: [1, 0], down: [-1, 0] };   // [row, col] offset from the empty space
+function sourceCell(dir) {
+  const gap = board.indexOf(EMPTY), r = Math.floor(gap / N) + FROM[dir][0], c = gap % N + FROM[dir][1];
+  return r >= 0 && r < N && c >= 0 && c < N ? r * N + c : -1;
+}
+function slide(dir) {
+  const from = sourceCell(dir);
+  if (from < 0) return false;
+  const gap = board.indexOf(EMPTY);
+  [board[gap], board[from]] = [board[from], board[gap]];
+  return true;
+}
+
+function shuffleBoard() {
+  const opposite = { left: "right", right: "left", up: "down", down: "up" };
+  do {
+    board = [...Array(CELLS).keys()];
+    let last = null;
+    for (let i = 0; i < SHUFFLE_MOVES; i++) {
+      const dirs = Object.keys(FROM).filter(d => d !== opposite[last] && sourceCell(d) >= 0);
+      last = dirs[Math.floor(Math.random() * dirs.length)];
+      slide(last);
+    }
+  } while (solved());
+}
+
+function move(dir) {
+  if (phase !== "play") return;
+  if (boardEl.classList.contains("showing")) { hidePeek(); return; }   // the first key only hides the photo
+  if (!slide(dir)) { playBump(); return; }
+  playSlide();
+  moves++;
+  updateMoves();
+  place();
+  if (solved()) setTimeout(win, 260);
+}
+
+function peek() {
+  if (phase !== "play") return;
+  if (boardEl.classList.contains("showing")) { hidePeek(); return; }
+  boardEl.classList.add("showing");
+  setStatus(T.whole, "look");
+  clearTimeout(peekTimer);
+  peekTimer = setTimeout(hidePeek, PEEK_MS);
+}
+function hidePeek() {
+  clearTimeout(peekTimer);
+  boardEl.classList.remove("showing");
+  if (phase === "play") setStatus(T.yourTurn, "your-turn");
+}
+
+// ── Game flow ──────────────────────────────────────────────────────────────
+function win() {
+  phase = "won";
+  boardEl.classList.add("solved", "showing");      // the whole photo fades in: the missing corner piece too
+  setStatus(T.youWin, "win");
+  playWin();
+  speak(TV.youWin);
+  setTimeout(() => {
+    if (phase !== "won") return;
+    setStatus(T.pressAgain, "idle");
+    speak(TV.pressAgain);
+  }, 2400);
+}
+
+async function newGame() {
+  ensureTTS();
+  phase = "loading";
+  clearTimeout(peekTimer);
+  setStatus(T.loading, "idle");
+  let canvas = null;
+  try {
+    const blob = await askHostPhoto();
+    if (blob) canvas = await squareFromBlob(blob);
+  } catch (_) { canvas = null; }
+  if (!canvas) canvas = drawnPicture();
+  if (picUrl && picUrl.startsWith("blob:")) URL.revokeObjectURL(picUrl);
+  picUrl = await canvasUrl(canvas);
+
+  wholeEl.style.backgroundImage = modelEl.style.backgroundImage = `url("${picUrl}")`;
+  moves = 0; updateMoves();
+  boardEl.className = "instant showing";
+  if (PARAMS.get("numbers") === "0") boardEl.classList.add("nonum");
+  board = [...Array(CELLS).keys()];
+  buildTiles(); resizeTiles(); place();
+
+  // the whole photo first, then the pieces mixed (with their slide, so the change is seen)
+  phase = "look";
+  setStatus(T.look, "look");
+  speak(TV.look);
+  await new Promise(r => setTimeout(r, LOOK_MS));
+  if (phase !== "look") return;
+  shuffleBoard();
+  boardEl.classList.remove("instant");
+  boardEl.classList.remove("showing");
+  place();
+  phase = "play";
+  setStatus(T.yourTurn, "your-turn");
+  speak(TV.yourTurn);
+}
+
+function back() { window.parent.postMessage({ type: "elda_back" }, "*"); }
+
+// ── Keyboard ───────────────────────────────────────────────────────────────
+document.addEventListener("keydown", e => {
+  unlockAudio();
+  ensureTTS();
+  if (e.key === "Escape" || e.key === "Backspace") { e.preventDefault(); back(); return; }
+  if (phase === "won") { newGame(); return; }
+  switch (e.key) {
+    case "ArrowLeft":  e.preventDefault(); move("left");  break;
+    case "ArrowRight": e.preventDefault(); move("right"); break;
+    case "ArrowUp":    e.preventDefault(); move("up");    break;
+    case "ArrowDown":  e.preventDefault(); move("down");  break;
+    case "Enter":
+    case " ":          e.preventDefault(); peek(); break;
+  }
+});
+
+// a click on a piece beside the empty space slides it (a mouse or a touch screen)
+boardEl.addEventListener("click", (e) => {
+  if (phase === "won") { newGame(); return; }
+  const t = e.target.closest(".tile");
+  if (!t || phase !== "play") return;
+  const cell = board.indexOf(tiles.indexOf(t));
+  const dir = Object.keys(FROM).find(d => sourceCell(d) === cell);
+  if (dir) move(dir);
+});
+
+// ── Gamepad (and Elda's IR remote, which EldaTV presents as a gamepad) ─────────
+// Every connected gamepad counts, not just slot 0 (see memory/index.html).
+function eldaPad() {
+  const pads = [...(navigator.getGamepads?.() || [])].filter(p => p && p.connected);
+  if (pads.length <= 1) return pads[0] || null;
+  const n = Math.max(...pads.map(p => p.buttons.length));
+  return {
+    buttons: Array.from({ length: n }, (_, i) => ({ pressed: pads.some(p => p.buttons[i]?.pressed) })),
+    axes: [0, 1].map(a => pads.reduce((v, p) => Math.abs(p.axes[a] || 0) > Math.abs(v) ? p.axes[a] : v, 0)),
+  };
+}
+
+let _gpPrev = [];
+function pollGamepad() {
+  const gp = eldaPad();
+  if (gp) {
+    unlockAudio();
+    const hit = i => gp.buttons[i]?.pressed && !_gpPrev[i];
+    if (hit(1) || hit(9)) back();
+    else if (phase === "won") {
+      if ([0, 2, 3, 12, 13, 14, 15].some(hit) || (gp.axes[0] < -.5 && !_gpPrev.axL) || (gp.axes[0] > .5 && !_gpPrev.axR)
+          || (gp.axes[1] < -.5 && !_gpPrev.axU) || (gp.axes[1] > .5 && !_gpPrev.axD)) newGame();
+    } else {
+      if (hit(14) || (gp.axes[0] < -.5 && !_gpPrev.axL)) move("left");
+      if (hit(15) || (gp.axes[0] >  .5 && !_gpPrev.axR)) move("right");
+      if (hit(12) || (gp.axes[1] < -.5 && !_gpPrev.axU)) move("up");
+      if (hit(13) || (gp.axes[1] >  .5 && !_gpPrev.axD)) move("down");
+      if (hit(0)) peek();
+    }
+    _gpPrev = gp.buttons.map(b => b.pressed);
+    _gpPrev.axL = gp.axes[0] < -.5;
+    _gpPrev.axR = gp.axes[0] >  .5;
+    _gpPrev.axU = gp.axes[1] < -.5;
+    _gpPrev.axD = gp.axes[1] >  .5;
+  }
+  requestAnimationFrame(pollGamepad);
+}
+requestAnimationFrame(pollGamepad);
+
+// ── Start ──────────────────────────────────────────────────────────────────
+newGame();
+</script>
+</body>
+</html>

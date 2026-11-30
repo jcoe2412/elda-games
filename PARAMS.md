@@ -1,7 +1,7 @@
 # Game URL Parameters
 
-All six single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
-`memory/index.html`, `breakout/index.html` and `tetris/index.html`) accept the following
+All seven single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
+`memory/index.html`, `breakout/index.html`, `tetris/index.html` and `puzzle/index.html`) accept the following
 query-string parameters. Parameters can be combined freely, e.g.:
 
     memory/index.html?lang=fr&voice=0&pairs=4
@@ -88,3 +88,22 @@ collide, and a soft-drop (hold ↓ to fall faster) — deliberately no hard-drop
 the control set small. Gravity starts slow and speeds up gradually every 10 lines,
 capped well short of typical arcade speed. Voice speaks only at the start and at
 game over — not on every line clear, which would talk over the player's focus.
+
+---
+
+### Photo Puzzle-specific behaviour
+
+A sliding puzzle made from one of the family's slideshow photos. Inside EldaTV the game asks its
+host page for a photo (`elda_photo` {id} → `elda_photo` {id, blob}, a random slideshow photo,
+upright, at most 1024 px, a different one from the last); with no answer within 3 s (an older
+EldaTV, or the game opened outside Elda) it uses its own drawn countryside picture. The photo is
+cut to a square: the middle of a landscape photo, the upper part of a portrait one (faces).
+
+Made for the IR remote: only the arrows and OK. An arrow slides the piece beside the empty space
+into it (← moves the piece on the right of the space to the left, and so on); OK shows the whole
+photo for 3 s. The whole photo is shown before the pieces are mixed and stays beside the board.
+
+| Parameter | Value | Effect |
+|-----------|-------|--------|
+| `size`    | `3` *(default)* / `4` | 3 × 3 (8 pieces) or 4 × 4 (15 pieces) |
+| `numbers` | `0` | hides the small numbers on the pieces (shown by default) |
