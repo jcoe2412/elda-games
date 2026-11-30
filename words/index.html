@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Word Search</title>
+<style>
+  :root {
+    --bg:      #0e0e1c;
+    --cover:   #16163a;
+    --face:    #1e1e40;
+    --accent:  #6c63ff;
+    --green:   #22bb33;
+    --red:     #dd2200;
+    --dim:     #555;
+    --text:    #e0e0e0;
+    --cell:    min(8.4vh, 5.6vw);     /* 8 × 8; 12 × 12 sets a smaller one */
+  }
+  html.size12 { --cell: min(5.4vh, 3.7vw); }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; background: var(--bg); color: var(--text);
+    font-family: 'Segoe UI', Arial, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; user-select: none;
+  }
+  #game { display: flex; flex-direction: column; align-items: center; gap: .5rem; padding: .3rem; }
+  h1 { font-size: 2.4rem; font-weight: 900; letter-spacing: .06em; }
+  #status { font-size: 1.9rem; font-weight: 700; min-height: 2.4rem; text-align: center; letter-spacing: .02em; transition: color .25s; }
+  #status.your-turn { color: #4488ff; }
+  #status.found     { color: #4ade80; }
+  #status.bad       { color: var(--red); }
+  #status.win       { color: var(--green); }
+  #status.idle      { color: var(--dim); }
+
+  #main { display: flex; align-items: flex-start; gap: 2.4rem; }
+
+  /* The letters; the bands of the words found (and of the one being chosen) lie under them */
+  #board { position: relative; display: grid; gap: 2px; padding: 6px; border-radius: 12px;
+           background: var(--cover); border: 3px solid #2a2a5a; }
+  .l { position: relative; z-index: 2; width: var(--cell); height: var(--cell); border-radius: 6px;
+       display: flex; align-items: center; justify-content: center;
+       font-size: calc(var(--cell) * .6); font-weight: 800; line-height: 1; color: #f1f1ff; cursor: pointer; }
+  .l.cursor { background: rgba(77, 68, 214, .9); outline: 5px solid #ffd23f; outline-offset: -1px;
+              box-shadow: 0 0 0 3px rgba(255, 210, 63, .45), 0 0 16px 5px rgba(255, 210, 63, .45); z-index: 3; }
+  .l.anchor { outline: 4px solid #ffd23f; outline-offset: -2px; z-index: 3; }
+  .band { position: absolute; z-index: 1; pointer-events: none; border-radius: 999px; transform-origin: center; }
+  .band.sel { background: rgba(255, 255, 255, .22); border: 3px dashed rgba(255, 255, 255, .7); }
+  #board.won .l { color: #fff; }
+
+  /* The words to find */
+  #side { display: flex; flex-direction: column; gap: .6rem; padding-top: .3rem; min-width: 15rem; }
+  #theme { font-size: 1.55rem; font-weight: 900; color: #ffd23f; }
+  #count { font-size: 1.15rem; color: #9a9ac0; }
+  #list { display: grid; grid-template-columns: repeat(2, auto); gap: .3rem 1.4rem; justify-content: start; }
+  #list .w { font-size: 1.45rem; font-weight: 700; display: flex; align-items: center; gap: .45rem; }
+  #list .w i { width: .8rem; height: .8rem; border-radius: 50%; background: #3a3a72; flex: none; }
+  #list .w.done { color: #6f6f9a; text-decoration: line-through; text-decoration-thickness: 3px; }
+  html.size8 #list { grid-template-columns: auto; }
+  .legend { color: #9a9ac0; font-size: 1.1rem; line-height: 1.5; margin-top: .4rem; }
+  .legend b { color: var(--text); }
+  #clock { font-size: 1.3rem; font-weight: 800; font-variant-numeric: tabular-nums; color: #9a9ac0; }
+</style>
+</head>
+<body>
+<div id="game">
+  <h1 id="title-el"></h1>
+  <div id="status" class="idle"></div>
+  <div id="main">
+    <div id="board"></div>
+    <div id="side">
+      <div id="theme"></div>
+      <div id="count"></div>
+      <div id="list"></div>
+      <div id="clock">0:00</div>
+      <div class="legend" id="keys"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── i18n ──────────────────────────────────────────────────────────────────
+const PARAMS = new URLSearchParams(location.search);
+const LANG = (() => {
+  const l = (PARAMS.get("lang") || "en").split(/[-_]/)[0].toLowerCase();
+  return ["fr", "nl"].includes(l) ? l : "en";
+})();
+const T = {
+  en: {
+    title: "Word Search", yourTurn: "Find the words of the list", stretch: "Now go to the last letter, then OK",
+    found: w => `Found: ${w}!`, notWord: "That is not a word of the list", already: "Already found",
+    count: (f, t) => `${f} / ${t} words`, youWin: t => `Well done! All the words found in ${t} 🎉`,
+    pressAgain: "Press any key for a new grid",
+    keys: "<b>← → ↑ ↓</b> move<br><b>OK</b> on the first letter,<br>then <b>OK</b> on the last one<br><b>Back</b> cancels",
+  },
+  fr: {
+    title: "Mots mêlés", yourTurn: "Trouvez les mots de la liste", stretch: "Allez jusqu'à la dernière lettre, puis OK",
+    found: w => `Trouvé : ${w} !`, notWord: "Ce n'est pas un mot de la liste", already: "Déjà trouvé",
+    count: (f, t) => `${f} / ${t} mots`, youWin: t => `Bravo ! Tous les mots trouvés en ${t} 🎉`,
+    pressAgain: "Appuyez sur une touche pour une nouvelle grille",
+    keys: "<b>← → ↑ ↓</b> se déplacer<br><b>OK</b> sur la première lettre,<br>puis <b>OK</b> sur la dernière<br><b>Retour</b> annule",
+  },
+  nl: {
+    title: "Woordzoeker", yourTurn: "Zoek de woorden van de lijst", stretch: "Ga nu naar de laatste letter, dan OK",
+    found: w => `Gevonden: ${w}!`, notWord: "Dat is geen woord van de lijst", already: "Al gevonden",
+    count: (f, t) => `${f} / ${t} woorden`, youWin: t => `Goed gedaan! Alle woorden gevonden in ${t} 🎉`,
+    pressAgain: "Druk een toets in voor een nieuw rooster",
+    keys: "<b>← → ↑ ↓</b> bewegen<br><b>OK</b> op de eerste letter,<br>dan <b>OK</b> op de laatste<br><b>Terug</b> annuleert",
+  },
+}[LANG];
+
+// ── The themes and their words (shown as written; the grid uses capitals without accents) ──
+const THEMES = [
+  { id: "fruits", name: { en: "Fruit", fr: "Les fruits", nl: "Fruit" }, words: {
+    fr: "Pomme Poire Cerise Fraise Prune Banane Orange Citron Raisin Kiwi Melon Pêche Abricot Ananas Figue Mangue Datte Mûre Myrtille Groseille",
+    nl: "Appel Peer Kers Aardbei Pruim Banaan Citroen Druif Kiwi Meloen Perzik Abrikoos Ananas Vijg Mango Dadel Braam Bosbes Mandarijn Kriek",
+    en: "Apple Pear Cherry Plum Banana Orange Lemon Grape Kiwi Melon Peach Apricot Fig Mango Date Lime Raisin Quince Pineapple Berry" } },
+  { id: "vegetables", name: { en: "Vegetables", fr: "Les légumes", nl: "Groenten" }, words: {
+    fr: "Carotte Poireau Chou Navet Oignon Tomate Salade Épinard Céleri Radis Haricot Courgette Concombre Poivron Endive Asperge Ail Persil Brocoli Potiron",
+    nl: "Wortel Prei Kool Raap Ui Tomaat Sla Spinazie Selder Radijs Boon Erwt Komkommer Paprika Witloof Asperge Look Peterselie Broccoli Pompoen",
+    en: "Carrot Leek Cabbage Turnip Onion Tomato Lettuce Spinach Celery Radish Bean Pea Cucumber Pepper Garlic Parsley Broccoli Pumpkin Potato Corn" } },
+  { id: "farm", name: { en: "On the farm", fr: "À la ferme", nl: "Op de boerderij" }, words: {
+    fr: "Vache Cochon Mouton Chèvre Cheval Poule Coq Canard Oie Lapin Âne Dinde Veau Agneau Poussin Taureau Chien Chat",
+    nl: "Koe Varken Schaap Geit Paard Kip Haan Eend Gans Konijn Ezel Kalkoen Kalf Lam Kuiken Stier Hond Kat",
+    en: "Cow Pig Sheep Goat Horse Hen Rooster Duck Goose Rabbit Donkey Turkey Calf Lamb Chick Bull Dog Cat" } },
+  { id: "wild", name: { en: "Wild animals", fr: "Les animaux sauvages", nl: "Wilde dieren" }, words: {
+    fr: "Lion Tigre Ours Loup Renard Cerf Biche Zèbre Girafe Singe Éléphant Hibou Castor Sanglier Écureuil Hérisson Panda Koala Blaireau Loutre",
+    nl: "Leeuw Tijger Beer Wolf Vos Hert Ree Zebra Giraf Aap Olifant Uil Bever Everzwijn Eekhoorn Egel Panda Koala Das Otter",
+    en: "Lion Tiger Bear Wolf Fox Deer Zebra Giraffe Monkey Elephant Owl Beaver Boar Squirrel Hedgehog Panda Koala Badger Otter Moose" } },
+  { id: "birds", name: { en: "Birds", fr: "Les oiseaux", nl: "Vogels" }, words: {
+    fr: "Merle Moineau Pigeon Corbeau Mouette Cygne Héron Aigle Faucon Pie Geai Mésange Pinson Hirondelle Cigogne Perroquet Canari Chouette Paon Grive",
+    nl: "Merel Mus Duif Kraai Meeuw Zwaan Reiger Arend Valk Ekster Gaai Mees Vink Zwaluw Ooievaar Papegaai Kanarie Pauw Lijster Specht",
+    en: "Robin Sparrow Pigeon Crow Gull Swan Heron Eagle Falcon Magpie Jay Finch Swallow Stork Parrot Canary Peacock Thrush Wren Owl" } },
+  { id: "flowers", name: { en: "Flowers", fr: "Les fleurs", nl: "Bloemen" }, words: {
+    fr: "Rose Tulipe Lilas Iris Lys Muguet Œillet Jonquille Violette Pensée Dahlia Orchidée Bégonia Géranium Marguerite Coquelicot Lavande Jasmin Pivoine Crocus",
+    nl: "Roos Tulp Sering Iris Lelie Narcis Viooltje Dahlia Orchidee Begonia Geranium Madelief Klaproos Lavendel Jasmijn Pioen Krokus Hyacint Anjer Zonnebloem",
+    en: "Rose Tulip Lilac Iris Lily Daffodil Violet Pansy Dahlia Orchid Begonia Geranium Daisy Poppy Lavender Jasmine Peony Crocus Carnation Sunflower" } },
+  { id: "colours", name: { en: "Colours", fr: "Les couleurs", nl: "Kleuren" }, words: {
+    fr: "Rouge Bleu Vert Jaune Noir Blanc Gris Rose Orange Violet Marron Beige Doré Argent Turquoise Kaki Mauve Ocre Crème Bordeaux",
+    nl: "Rood Blauw Groen Geel Zwart Wit Grijs Roze Oranje Paars Bruin Beige Goud Zilver Turkoois Kaki Lila Oker Room Bordeaux",
+    en: "Red Blue Green Yellow Black White Grey Pink Orange Purple Brown Beige Gold Silver Turquoise Khaki Mauve Cream Navy Violet" } },
+  { id: "cities", name: { en: "Towns of Belgium", fr: "Villes de Belgique", nl: "Steden van België" }, words: {
+    fr: "Bruxelles Liège Namur Mons Anvers Gand Bruges Louvain Charleroi Tournai Arlon Wavre Dinant Ostende Malines Hasselt Spa Ypres Nivelles Huy",
+    nl: "Brussel Luik Namen Bergen Antwerpen Gent Brugge Leuven Charleroi Doornik Aarlen Waver Dinant Oostende Mechelen Hasselt Spa Ieper Nijvel Hoei",
+    en: "Brussels Liege Namur Mons Antwerp Ghent Bruges Leuven Charleroi Tournai Arlon Wavre Dinant Ostend Mechelen Hasselt Spa Ypres Nivelles Huy" } },
+  { id: "countries", name: { en: "Countries", fr: "Les pays", nl: "Landen" }, words: {
+    fr: "France Espagne Italie Grèce Portugal Suisse Autriche Pologne Suède Norvège Irlande Chine Japon Inde Canada Brésil Maroc Égypte Russie Turquie",
+    nl: "Frankrijk Spanje Italië Portugal Oostenrijk Polen Zweden Noorwegen Ierland China Japan India Canada Brazilië Marokko Egypte Rusland Turkije Duitsland Finland",
+    en: "France Spain Italy Greece Portugal Austria Poland Sweden Norway Ireland China Japan India Canada Brazil Morocco Egypt Russia Turkey Germany" } },
+  { id: "clothes", name: { en: "Clothes", fr: "Les vêtements", nl: "Kleren" }, words: {
+    fr: "Robe Jupe Pull Gilet Veste Manteau Chemise Pantalon Chaussette Chapeau Écharpe Gant Bonnet Cravate Short Pyjama Blouse Ceinture Sandale Botte",
+    nl: "Jurk Rok Trui Vest Jas Mantel Hemd Broek Sok Hoed Sjaal Muts Das Pyjama Blouse Riem Sandaal Laars Schort Pet",
+    en: "Dress Skirt Sweater Vest Jacket Coat Shirt Trousers Sock Hat Scarf Glove Cap Tie Shorts Pyjamas Blouse Belt Sandal Boot" } },
+  { id: "house", name: { en: "The house", fr: "La maison", nl: "Het huis" }, words: {
+    fr: "Cuisine Salon Chambre Grenier Cave Garage Jardin Porte Fenêtre Toit Mur Escalier Table Chaise Lit Armoire Fauteuil Tapis Lampe Balcon",
+    nl: "Keuken Salon Kamer Zolder Kelder Garage Tuin Deur Raam Dak Muur Trap Tafel Stoel Bed Kast Zetel Tapijt Lamp Balkon",
+    en: "Kitchen Lounge Bedroom Attic Cellar Garage Garden Door Window Roof Wall Stairs Table Chair Bed Wardrobe Armchair Carpet Lamp Balcony" } },
+  { id: "kitchen", name: { en: "In the kitchen", fr: "Dans la cuisine", nl: "In de keuken" }, words: {
+    fr: "Casserole Poêle Couteau Fourchette Cuillère Assiette Bol Tasse Verre Carafe Four Frigo Évier Louche Passoire Théière Plateau Nappe Bouilloire Fouet",
+    nl: "Pan Kookpot Mes Vork Lepel Bord Kom Kop Glas Karaf Oven Frigo Gootsteen Pollepel Vergiet Theepot Dienblad Waterkoker Garde Mok",
+    en: "Saucepan Pan Knife Fork Spoon Plate Bowl Cup Glass Jug Oven Fridge Sink Ladle Colander Teapot Tray Kettle Whisk Mug" } },
+  { id: "jobs", name: { en: "Jobs", fr: "Les métiers", nl: "Beroepen" }, words: {
+    fr: "Boulanger Boucher Médecin Infirmier Facteur Fermier Pompier Policier Maçon Peintre Plombier Coiffeur Dentiste Pilote Marin Juge Avocat Professeur Cuisinier Jardinier",
+    nl: "Bakker Slager Dokter Verpleger Postbode Boer Kapper Agent Metselaar Schilder Loodgieter Tandarts Piloot Matroos Rechter Advocaat Leraar Kok Tuinman Visser",
+    en: "Baker Butcher Doctor Nurse Postman Farmer Fireman Policeman Builder Painter Plumber Barber Dentist Pilot Sailor Judge Lawyer Teacher Cook Gardener" } },
+  { id: "sports", name: { en: "Sports", fr: "Les sports", nl: "Sporten" }, words: {
+    fr: "Football Tennis Vélo Natation Golf Ski Judo Boxe Rugby Hockey Voile Danse Marche Pétanque Billard Escrime Aviron Course Yoga Basket",
+    nl: "Voetbal Tennis Fietsen Zwemmen Golf Ski Judo Boksen Rugby Hockey Zeilen Dansen Wandelen Petanque Biljart Schermen Roeien Lopen Yoga Basket",
+    en: "Football Tennis Cycling Swimming Golf Ski Judo Boxing Rugby Hockey Sailing Dance Walking Bowls Billiards Fencing Rowing Running Yoga Darts" } },
+  { id: "weather", name: { en: "Weather and seasons", fr: "Le temps et les saisons", nl: "Weer en seizoenen" }, words: {
+    fr: "Soleil Pluie Neige Vent Nuage Orage Éclair Brouillard Grêle Gel Été Hiver Automne Printemps Chaleur Froid Brume Tempête Rosée Averse",
+    nl: "Zon Regen Sneeuw Wind Wolk Onweer Bliksem Mist Hagel Vorst Zomer Winter Herfst Lente Warmte Koude Storm Dauw Bui Nevel",
+    en: "Sun Rain Snow Wind Cloud Storm Thunder Fog Hail Frost Summer Winter Autumn Spring Heat Cold Mist Dew Shower Breeze" } },
+];
+
+// ── Text-to-speech ────────────────────────────────────────────────────────
+const VOICE = PARAMS.get("voice") !== "0";
+const SPEECH_LANG = { en: "en-US", fr: "fr-FR", nl: "nl-NL" }[LANG];
+const TV = {
+  en: { start: (n, th) => `Find the ${n} words of the theme: ${th}. The arrows move; press OK on the first letter of a word, then OK on its last letter.`,
+        youWin: "Well done! You found all the words!", pressAgain: "Press any key for a new grid." },
+  fr: { start: (n, th) => `Trouvez les ${n} mots du thème : ${th}. Les flèches pour vous déplacer ; OK sur la première lettre d'un mot, puis OK sur sa dernière lettre.`,
+        youWin: "Bravo ! Vous avez trouvé tous les mots !", pressAgain: "Appuyez sur une touche pour une nouvelle grille." },
+  nl: { start: (n, th) => `Zoek de ${n} woorden van het thema: ${th}. Met de pijltjes bewegen; OK op de eerste letter van een woord, dan OK op de laatste letter.`,
+        youWin: "Goed gedaan! U heeft alle woorden gevonden!", pressAgain: "Druk een toets in voor een nieuw rooster." },
+}[LANG];
+let _voice = null, _ttsReady = false;
+function _pickVoice() {
+  const vv = window.speechSynthesis.getVoices();
+  _voice = vv.find(v => v.lang === SPEECH_LANG && v.localService) || vv.find(v => v.lang.startsWith(LANG) && v.localService)
+        || vv.find(v => v.lang === SPEECH_LANG) || vv.find(v => v.lang.startsWith(LANG)) || null;
+}
+function ensureTTS() {
+  if (!VOICE || _ttsReady || !window.speechSynthesis) return;
+  _ttsReady = true;
+  if (window.speechSynthesis.getVoices().length) _pickVoice();
+  else window.speechSynthesis.addEventListener('voiceschanged', _pickVoice, { once: true });
+}
+// Inside EldaTV the TV speaks for the game: "elda_hello" → "elda_host" {speech}; "elda_speak" → "elda_spoken".
+const EldaHostSpeech = (() => {
+  let available = false, seq = 0;
+  const pending = new Map();
+  const settleAll = () => { pending.forEach(r => r()); pending.clear(); };
+  window.addEventListener("message", (e) => {
+    if (e.source !== window.parent || window.parent === window) return;
+    const d = e.data || {};
+    if (d.type === "elda_host" && d.speech) available = true;
+    else if (d.type === "elda_spoken" && pending.has(d.id)) { pending.get(d.id)(); pending.delete(d.id); }
+  });
+  if (window.parent !== window) window.parent.postMessage({ type: "elda_hello" }, "*");
+  function speak(text) {
+    settleAll();
+    const id = ++seq;
+    return new Promise(resolve => {
+      pending.set(id, resolve);
+      window.parent.postMessage({ type: "elda_speak", id, text }, "*");
+      setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve(); } }, 10000);
+    });
+  }
+  return { get available() { return available; }, speak };
+})();
+function speak(text) {
+  if (VOICE && EldaHostSpeech.available) return EldaHostSpeech.speak(text);
+  if (!VOICE || !window.speechSynthesis) return Promise.resolve();
+  window.speechSynthesis.cancel();
+  return new Promise(resolve => {
+    const u = new SpeechSynthesisUtterance(text);
+    if (_voice) u.voice = _voice;
+    u.lang = SPEECH_LANG; u.rate = 1.05; u.volume = 1.0;
+    u.onend = resolve; u.onerror = resolve;
+    window.speechSynthesis.speak(u);
+  });
+}
+
+// ── Audio ──────────────────────────────────────────────────────────────────
+let audioCtx = null;
+function getCtx() { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); return audioCtx; }
+function unlockAudio() { if (audioCtx?.state === "suspended") audioCtx.resume(); }
+function beep(freq, type, duration, volume = 0.35, startDelay = 0) {
+  try {
+    const ctx = getCtx(), osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = type; osc.frequency.value = freq;
+    const t = ctx.currentTime + startDelay;
+    gain.gain.setValueAtTime(volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    osc.start(t); osc.stop(t + duration);
+  } catch (_) {}
+}
+const playTick  = () => beep(620, "sine", 0.04, 0.10);
+const playBump  = () => beep(160, "sine", 0.10, 0.18);
+const playStart = () => beep(520, "sine", 0.08, 0.18);
+const playFound = () => { beep(523, "sine", 0.15, 0.3, 0); beep(784, "sine", 0.22, 0.3, 0.13); };
+const playWrong = () => beep(220, "sawtooth", 0.18, 0.2);
+const playWin   = () => [[523,0],[659,.13],[784,.26],[1046,.40]].forEach(([f,d]) => beep(f,"sine",.28,.4,d));
+
+// ── Game constants ─────────────────────────────────────────────────────────
+// ?size=8|12 — 8 × 8, 6 words, across and down only (easy, the default), or 12 × 12, 10 words, in every
+// direction (diagonals and backwards too). ?theme=<id> — one theme (by default: one at random each grid).
+const N = PARAMS.get("size") === "12" ? 12 : 8;
+const HARD = N === 12;
+const COUNT = HARD ? 10 : 6;
+const DIRS = HARD ? [[0, 1], [1, 0], [1, 1], [-1, 1], [0, -1], [-1, 0], [-1, -1], [1, -1]] : [[0, 1], [1, 0]];
+const THEME_PARAM = PARAMS.get("theme");
+const BAND = ["#ff6b6b", "#ffd23f", "#4ade80", "#60a5fa", "#c084fc", "#fb923c", "#2dd4bf", "#f472b6", "#a3e635", "#94a3b8"];
+document.documentElement.classList.add(HARD ? "size12" : "size8");
+// the grid's form of a word: capitals, no accents (É → E, Œ → OE), letters only
+const norm = w => w.replace(/œ/gi, "oe").replace(/æ/gi, "ae").normalize("NFD").replace(/[̀-ͯ]/g, "")
+                   .toUpperCase().replace(/[^A-Z]/g, "");
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+// ── State ──────────────────────────────────────────────────────────────────
+let grid = [], words = [], theme = null;      // words: [{show, key, cells, found, colour}]
+let cursor = 0, anchor = -1, phase = "play";  // anchor: the first letter chosen (-1: none yet)
+let started = 0, clockTimer = null, flashTimer = null;
+
+// a grid: the words placed at random (longest first; crossings only on the same letter), then random letters
+function makeGrid() {
+  const themes = THEME_PARAM && THEMES.some(t => t.id === THEME_PARAM) ? THEMES.filter(t => t.id === THEME_PARAM) : THEMES;
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const th = themes[Math.floor(Math.random() * themes.length)];
+    const pool = shuffle(th.words[LANG].split(" ").map(show => ({ show, key: norm(show) }))
+      .filter(w => w.key.length >= 3 && w.key.length <= N));
+    const g = Array(N * N).fill(""), placed = [];
+    for (const w of pool.sort((a, b) => b.key.length - a.key.length)) {
+      if (placed.length >= COUNT) break;
+      if (placed.some(p => p.key === w.key)) continue;
+      let done = false;
+      for (let k = 0; k < 150 && !done; k++) {
+        const [dr, dc] = DIRS[Math.floor(Math.random() * DIRS.length)];
+        const r0 = Math.floor(Math.random() * N), c0 = Math.floor(Math.random() * N);
+        const cells = [...w.key].map((_, j) => [r0 + dr * j, c0 + dc * j]);
+        if (cells.some(([r, c]) => r < 0 || r >= N || c < 0 || c >= N)) continue;
+        if (cells.some(([r, c], j) => g[r * N + c] && g[r * N + c] !== w.key[j])) continue;
+        cells.forEach(([r, c], j) => { g[r * N + c] = w.key[j]; });
+        placed.push({ ...w, cells: cells.map(([r, c]) => r * N + c), found: false, colour: null });
+        done = true;
+      }
+    }
+    if (placed.length < COUNT) continue;
+    // the other squares: letters of the theme's own words, so the grid looks like the words
+    const letters = pool.map(w => w.key).join("");
+    for (let tries = 0; tries < 20; tries++) {
+      const filled = g.map(ch => ch || letters[Math.floor(Math.random() * letters.length)]);
+      if (placed.every(w => occurrences(filled, w.key) === 1)) {
+        return { grid: filled, words: placed.sort((a, b) => a.show.localeCompare(b.show, LANG)), theme: th };
+      }
+    }
+  }
+  throw new Error("no grid");
+}
+// how many times a word can be read in the grid (any direction, either way): a word must be there only once
+function occurrences(g, key) {
+  let n = 0;
+  const all = [[0, 1], [1, 0], [1, 1], [-1, 1]];
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) for (const [dr, dc] of all) {
+    let s = "";
+    for (let j = 0; j < key.length; j++) {
+      const rr = r + dr * j, cc = c + dc * j;
+      if (rr < 0 || rr >= N || cc < 0 || cc >= N) { s = null; break; }
+      s += g[rr * N + cc];
+    }
+    if (s === key) n++;
+    if (s && key.length > 1 && s === [...key].reverse().join("")) n++;
+  }
+  return n;
+}
+
+// ── DOM ────────────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const statusEl = $("status"), boardEl = $("board");
+$("title-el").textContent = T.title;
+$("keys").innerHTML = T.keys;
+boardEl.style.gridTemplateColumns = `repeat(${N}, var(--cell))`;
+function setStatus(text, cls) { statusEl.textContent = text; statusEl.className = cls; }
+function flash(text, cls, ms = 1700) {
+  setStatus(text, cls);
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => { if (phase === "play") setStatus(anchor >= 0 ? T.stretch : T.yourTurn, "your-turn"); }, ms);
+}
+const fmt = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+
+// the squares from a to b when they are in a straight line (across, down or diagonal), else null
+function line(a, b) {
+  const r0 = Math.floor(a / N), c0 = a % N, r1 = Math.floor(b / N), c1 = b % N;
+  const dr = Math.sign(r1 - r0), dc = Math.sign(c1 - c0), len = Math.max(Math.abs(r1 - r0), Math.abs(c1 - c0));
+  if (!(r0 === r1 || c0 === c1 || Math.abs(r1 - r0) === Math.abs(c1 - c0))) return null;
+  return Array.from({ length: len + 1 }, (_, j) => (r0 + dr * j) * N + (c0 + dc * j));
+}
+
+function render() {
+  boardEl.innerHTML = "";
+  const sqs = [];
+  grid.forEach((ch, i) => {
+    const d = document.createElement("div");
+    d.className = "l";
+    d.textContent = ch;
+    if (phase === "play" && i === cursor) d.classList.add("cursor");
+    if (phase === "play" && i === anchor && i !== cursor) d.classList.add("anchor");
+    d.addEventListener("click", () => { unlockAudio(); if (phase !== "play") { newGame(); return; } cursor = i; ok(); });
+    boardEl.appendChild(d);
+    sqs.push(d);
+  });
+  // the bands: one per word found, and the one being chosen
+  const band = (cells, cls, colour) => {
+    const a = sqs[cells[0]], b = sqs[cells[cells.length - 1]];
+    const ax = a.offsetLeft + a.offsetWidth / 2, ay = a.offsetTop + a.offsetHeight / 2;
+    const bx = b.offsetLeft + b.offsetWidth / 2, by = b.offsetTop + b.offsetHeight / 2;
+    const len = Math.hypot(bx - ax, by - ay) + a.offsetWidth * .86, thick = a.offsetWidth * .8;
+    const el = document.createElement("div");
+    el.className = "band " + cls;
+    el.style.width = len + "px"; el.style.height = thick + "px";
+    el.style.left = (ax + bx) / 2 - len / 2 + "px"; el.style.top = (ay + by) / 2 - thick / 2 + "px";
+    el.style.transform = `rotate(${Math.atan2(by - ay, bx - ax)}rad)`;
+    if (colour) el.style.background = colour + "88";
+    boardEl.appendChild(el);
+  };
+  words.filter(w => w.found).forEach(w => band(w.cells, "", w.colour));
+  if (phase === "play" && anchor >= 0) { const l = line(anchor, cursor); if (l) band(l, "sel"); }
+  boardEl.classList.toggle("won", phase === "won");
+  // the list
+  $("theme").textContent = theme ? theme.name[LANG] : "";
+  $("count").textContent = T.count(words.filter(w => w.found).length, words.length);
+  const list = $("list");
+  list.innerHTML = "";
+  words.forEach(w => {
+    const d = document.createElement("div");
+    d.className = "w" + (w.found ? " done" : "");
+    const dot = document.createElement("i");
+    if (w.found) dot.style.background = w.colour;
+    d.append(dot, document.createTextNode(w.show));
+    list.appendChild(d);
+  });
+}
+
+// ── Play ───────────────────────────────────────────────────────────────────
+function move(dr, dc) {
+  if (phase !== "play") return;
+  const r = Math.max(0, Math.min(N - 1, Math.floor(cursor / N) + dr)), c = Math.max(0, Math.min(N - 1, cursor % N + dc));
+  if (r * N + c === cursor) { playBump(); return; }
+  cursor = r * N + c; playTick(); render();
+}
+function ok() {
+  if (phase !== "play") { newGame(); return; }
+  if (anchor < 0) {                                  // the first letter
+    anchor = cursor; playStart(); setStatus(T.stretch, "your-turn"); render(); return;
+  }
+  if (anchor === cursor) { cancel(); return; }       // OK twice on the same letter: start again
+  const cells = line(anchor, cursor);
+  anchor = -1;
+  const read = cells ? cells.map(i => grid[i]).join("") : "";
+  const back = [...read].reverse().join("");
+  const w = cells && words.find(x => x.key === read || x.key === back);
+  if (w && w.found) { playBump(); render(); flash(T.already, "bad"); return; }
+  if (!w) { playWrong(); render(); flash(T.notWord, "bad"); return; }
+  w.found = true;
+  w.colour = BAND[(words.filter(x => x.found).length - 1) % BAND.length];
+  playFound(); render(); flash(T.found(w.show), "found", 1800);
+  speak(w.show);
+  if (words.every(x => x.found)) setTimeout(win, 700);
+}
+function cancel() { anchor = -1; playBump(); setStatus(T.yourTurn, "your-turn"); render(); }
+
+function win() {
+  if (phase !== "play") return;
+  phase = "won";
+  clearInterval(clockTimer);
+  const t = fmt(Date.now() - started);
+  $("clock").textContent = t;
+  render();
+  setStatus(T.youWin(t), "win"); playWin(); speak(TV.youWin);
+  setTimeout(() => { if (phase === "won") { setStatus(T.pressAgain, "idle"); speak(TV.pressAgain); } }, 3000);
+}
+
+function newGame() {
+  ensureTTS();
+  const m = makeGrid();
+  grid = m.grid; words = m.words; theme = m.theme;
+  phase = "play"; anchor = -1; cursor = 0;
+  started = Date.now();
+  clearInterval(clockTimer);
+  clockTimer = setInterval(() => { if (phase === "play") $("clock").textContent = fmt(Date.now() - started); }, 1000);
+  $("clock").textContent = "0:00";
+  setStatus(T.yourTurn, "your-turn");
+  render();
+  speak(TV.start(words.length, theme.name[LANG]));
+}
+
+function back() {
+  if (phase === "play" && anchor >= 0) { cancel(); return; }      // Back with a first letter chosen only cancels it
+  window.parent.postMessage({ type: "elda_back" }, "*");
+}
+
+// ── Keyboard ───────────────────────────────────────────────────────────────
+document.addEventListener("keydown", e => {
+  unlockAudio(); ensureTTS();
+  if (e.key === "Escape" || e.key === "Backspace") { e.preventDefault(); back(); return; }
+  if (phase !== "play") { newGame(); return; }
+  switch (e.key) {
+    case "ArrowLeft":  e.preventDefault(); move(0, -1); break;
+    case "ArrowRight": e.preventDefault(); move(0, +1); break;
+    case "ArrowUp":    e.preventDefault(); move(-1, 0); break;
+    case "ArrowDown":  e.preventDefault(); move(+1, 0); break;
+    case "Enter":
+    case " ":          e.preventDefault(); ok(); break;
+  }
+});
+
+// ── Gamepad (and Elda's IR remote, which EldaTV presents as a gamepad) ─────────
+function eldaPad() {
+  const pads = [...(navigator.getGamepads?.() || [])].filter(p => p && p.connected);
+  if (pads.length <= 1) return pads[0] || null;
+  const n = Math.max(...pads.map(p => p.buttons.length));
+  return {
+    buttons: Array.from({ length: n }, (_, i) => ({ pressed: pads.some(p => p.buttons[i]?.pressed) })),
+    axes: [0, 1].map(a => pads.reduce((v, p) => Math.abs(p.axes[a] || 0) > Math.abs(v) ? p.axes[a] : v, 0)),
+  };
+}
+let _gpPrev = [];
+function pollGamepad() {
+  const gp = eldaPad();
+  if (gp) {
+    unlockAudio();
+    const hit = i => gp.buttons[i]?.pressed && !_gpPrev[i];
+    const L = hit(14) || (gp.axes[0] < -.5 && !_gpPrev.axL), R = hit(15) || (gp.axes[0] > .5 && !_gpPrev.axR);
+    const U = hit(12) || (gp.axes[1] < -.5 && !_gpPrev.axU), D = hit(13) || (gp.axes[1] > .5 && !_gpPrev.axD);
+    if (hit(1)) back();
+    else if (hit(9)) window.parent.postMessage({ type: "elda_back" }, "*");
+    else if (phase !== "play") { if (L || R || U || D || hit(0) || hit(2) || hit(3)) newGame(); }
+    else {
+      if (L) move(0, -1);
+      if (R) move(0, +1);
+      if (U) move(-1, 0);
+      if (D) move(+1, 0);
+      if (hit(0)) ok();
+    }
+    _gpPrev = gp.buttons.map(b => b.pressed);
+    _gpPrev.axL = gp.axes[0] < -.5; _gpPrev.axR = gp.axes[0] > .5;
+    _gpPrev.axU = gp.axes[1] < -.5; _gpPrev.axD = gp.axes[1] > .5;
+  }
+  requestAnimationFrame(pollGamepad);
+}
+requestAnimationFrame(pollGamepad);
+
+// ── Start ──────────────────────────────────────────────────────────────────
+newGame();
+</script>
+</body>
+</html>

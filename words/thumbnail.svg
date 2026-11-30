@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300" role="img" aria-label="Word Search">
+<defs><radialGradient id="bg" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#1b1b3a"/><stop offset="1" stop-color="#0e0e1c"/></radialGradient></defs>
+<rect width="400" height="300" fill="url(#bg)"/>
+<rect x="70" y="26" width="260" height="248" rx="14" fill="#16163a" stroke="#2a2a5a" stroke-width="3"/>
+<!-- the bands of two words found: POMME across, and KIWI down -->
+<rect x="84" y="62" width="176" height="34" rx="17" fill="#ff6b6b" opacity=".55"/>
+<rect x="263" y="96" width="34" height="140" rx="17" fill="#4ade80" opacity=".55"/>
+<!-- a diagonal being chosen -->
+<rect x="0" y="0" width="150" height="30" rx="15" fill="#fff" fill-opacity=".2" stroke="#fff" stroke-opacity=".7" stroke-width="3" stroke-dasharray="7 5"
+      transform="translate(116 150) rotate(45)"/>
+<g font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="23" fill="#f1f1ff" text-anchor="middle" dominant-baseline="central">
+  <text x="101" y="45">C</text><text x="136" y="45">E</text><text x="171" y="45">R</text><text x="206" y="45">I</text><text x="241" y="45">S</text><text x="280" y="45">E</text><text x="314" y="45">T</text>
+  <text x="101" y="79">P</text><text x="136" y="79">O</text><text x="171" y="79">M</text><text x="206" y="79">M</text><text x="241" y="79">E</text><text x="280" y="79">A</text><text x="314" y="79">L</text>
+  <text x="101" y="113">R</text><text x="136" y="113">A</text><text x="171" y="113">N</text><text x="206" y="113">G</text><text x="241" y="113">U</text><text x="280" y="113">K</text><text x="314" y="113">O</text>
+  <text x="101" y="147">F</text><text x="136" y="147">P</text><text x="171" y="147">E</text><text x="206" y="147">C</text><text x="241" y="147">H</text><text x="280" y="147">I</text><text x="314" y="147">N</text>
+  <text x="101" y="181">I</text><text x="136" y="181">G</text><text x="171" y="181">U</text><text x="206" y="181">R</text><text x="241" y="181">A</text><text x="280" y="181">W</text><text x="314" y="181">E</text>
+  <text x="101" y="215">D</text><text x="136" y="215">A</text><text x="171" y="215">T</text><text x="206" y="215">T</text><text x="241" y="215">E</text><text x="280" y="215">I</text><text x="314" y="215">S</text>
+  <text x="101" y="249">M</text><text x="136" y="249">E</text><text x="171" y="249">L</text><text x="206" y="249">O</text><text x="241" y="249">N</text><text x="280" y="249">B</text><text x="314" y="249">A</text>
+</g>
+</svg>

@@ -390,5 +390,188 @@
         ]
       }
     ]
+  },
+  {
+    "id": "words",
+    "label": "Word Search",
+    "labels": {
+      "en": "Word Search",
+      "fr": "Mots mêlés",
+      "nl": "Woordzoeker"
+    },
+    "description": {
+      "en": "Find the hidden words of a theme in a grid of letters. A new grid every time.",
+      "fr": "Retrouvez les mots cachés d'un thème dans une grille de lettres. Une nouvelle grille à chaque fois.",
+      "nl": "Zoek de verborgen woorden van een thema in een rooster van letters. Telkens een nieuw rooster."
+    },
+    "thumbnail": "words/thumbnail.svg",
+    "options": [
+      {
+        "param": "size",
+        "label": {
+          "en": "Difficulty",
+          "fr": "Difficulté",
+          "nl": "Moeilijkheid"
+        },
+        "default": "8",
+        "choices": [
+          {
+            "value": "8",
+            "label": {
+              "en": "Easy — 8 × 8, 6 words, across and down",
+              "fr": "Facile — 8 × 8, 6 mots, en ligne et en colonne",
+              "nl": "Makkelijk — 8 × 8, 6 woorden, horizontaal en verticaal"
+            }
+          },
+          {
+            "value": "12",
+            "label": {
+              "en": "Hard — 12 × 12, 10 words, every direction",
+              "fr": "Difficile — 12 × 12, 10 mots, dans tous les sens",
+              "nl": "Moeilijk — 12 × 12, 10 woorden, alle richtingen"
+            }
+          }
+        ]
+      },
+      {
+        "param": "theme",
+        "label": {
+          "en": "Theme",
+          "fr": "Thème",
+          "nl": "Thema"
+        },
+        "default": "random",
+        "choices": [
+          {
+            "value": "random",
+            "label": {
+              "en": "Random",
+              "fr": "Au hasard",
+              "nl": "Willekeurig"
+            }
+          },
+          {
+            "value": "fruits",
+            "label": {
+              "en": "Fruit",
+              "fr": "Les fruits",
+              "nl": "Fruit"
+            }
+          },
+          {
+            "value": "vegetables",
+            "label": {
+              "en": "Vegetables",
+              "fr": "Les légumes",
+              "nl": "Groenten"
+            }
+          },
+          {
+            "value": "farm",
+            "label": {
+              "en": "On the farm",
+              "fr": "À la ferme",
+              "nl": "Op de boerderij"
+            }
+          },
+          {
+            "value": "wild",
+            "label": {
+              "en": "Wild animals",
+              "fr": "Les animaux sauvages",
+              "nl": "Wilde dieren"
+            }
+          },
+          {
+            "value": "birds",
+            "label": {
+              "en": "Birds",
+              "fr": "Les oiseaux",
+              "nl": "Vogels"
+            }
+          },
+          {
+            "value": "flowers",
+            "label": {
+              "en": "Flowers",
+              "fr": "Les fleurs",
+              "nl": "Bloemen"
+            }
+          },
+          {
+            "value": "colours",
+            "label": {
+              "en": "Colours",
+              "fr": "Les couleurs",
+              "nl": "Kleuren"
+            }
+          },
+          {
+            "value": "cities",
+            "label": {
+              "en": "Towns of Belgium",
+              "fr": "Villes de Belgique",
+              "nl": "Steden van België"
+            }
+          },
+          {
+            "value": "countries",
+            "label": {
+              "en": "Countries",
+              "fr": "Les pays",
+              "nl": "Landen"
+            }
+          },
+          {
+            "value": "clothes",
+            "label": {
+              "en": "Clothes",
+              "fr": "Les vêtements",
+              "nl": "Kleren"
+            }
+          },
+          {
+            "value": "house",
+            "label": {
+              "en": "The house",
+              "fr": "La maison",
+              "nl": "Het huis"
+            }
+          },
+          {
+            "value": "kitchen",
+            "label": {
+              "en": "In the kitchen",
+              "fr": "Dans la cuisine",
+              "nl": "In de keuken"
+            }
+          },
+          {
+            "value": "jobs",
+            "label": {
+              "en": "Jobs",
+              "fr": "Les métiers",
+              "nl": "Beroepen"
+            }
+          },
+          {
+            "value": "sports",
+            "label": {
+              "en": "Sports",
+              "fr": "Les sports",
+              "nl": "Sporten"
+            }
+          },
+          {
+            "value": "weather",
+            "label": {
+              "en": "Weather and seasons",
+              "fr": "Le temps et les saisons",
+              "nl": "Weer en seizoenen"
+            }
+          }
+        ]
+      }
+    ]
   }
 ]

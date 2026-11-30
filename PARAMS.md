@@ -1,8 +1,8 @@
 # Game URL Parameters
 
-All ten single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
+All eleven single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
 `memory/index.html`, `breakout/index.html`, `tetris/index.html`, `puzzle/index.html`,
-`code/index.html`, `naval/index.html` and `sudoku/index.html`) accept the following
+`code/index.html`, `naval/index.html`, `sudoku/index.html` and `words/index.html`) accept the following
 query-string parameters. Parameters can be combined freely, e.g.:
 
     memory/index.html?lang=fr&voice=0&pairs=4
@@ -169,3 +169,20 @@ digit directly, Backspace / Delete erase.
 | Parameter | Value | Effect |
 |-----------|-------|--------|
 | `size`    | `6` *(default)* / `9` | 6 × 6 (digits 1–6, blocks of 2 × 3, 16 shown) or the classic 9 × 9 (36 shown) |
+
+---
+
+### Word Search-specific behaviour
+
+Find the hidden words of a theme (15 themes, each with about 20 words in en / fr / nl) in a grid of
+letters. Each grid picks a theme (or the one chosen), a random handful of its words, places them at
+random and fills the rest with the theme's own letters; every word can be read exactly once. The grid
+uses capitals without accents (É → E, Œ → OE); the list beside it keeps the usual spelling. With the
+remote: ← → ↑ ↓ move, OK on the first letter of a word, then OK on its last letter (a band follows the
+cursor in a straight line); a word found keeps a coloured band and is struck through in the list.
+Back with a first letter chosen only cancels it. Either end may be chosen first.
+
+| Parameter | Value | Effect |
+|-----------|-------|--------|
+| `size`    | `8` *(default)* / `12` | 8 × 8, 6 words, across and down only — or 12 × 12, 10 words, in all 8 directions |
+| `theme`   | `random` *(default)* or a theme id | `fruits`, `vegetables`, `farm`, `wild`, `birds`, `flowers`, `colours`, `cities`, `countries`, `clothes`, `house`, `kitchen`, `jobs`, `sports`, `weather` |
