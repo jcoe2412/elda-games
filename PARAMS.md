@@ -184,5 +184,5 @@ Back with a first letter chosen only cancels it. Either end may be chosen first.
 
 | Parameter | Value | Effect |
 |-----------|-------|--------|
-| `size`    | `8` *(default)* / `12` | 8 × 8, 6 words, across and down only — or 12 × 12, 10 words, in all 8 directions |
+| `size`    | `8` *(default)* / `12` | 8 × 8, 6 words, across and down only — or 12 × 12, 10 words, in all 8 directions (about half of them diagonal, at least 3 per grid) |
 | `theme`   | `random` *(default)* or a theme id | `fruits`, `vegetables`, `farm`, `wild`, `birds`, `flowers`, `colours`, `cities`, `countries`, `clothes`, `house`, `kitchen`, `jobs`, `sports`, `weather` |

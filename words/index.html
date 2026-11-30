@@ -260,7 +260,8 @@ const playWin   = () => [[523,0],[659,.13],[784,.26],[1046,.40]].forEach(([f,d])
 const N = PARAMS.get("size") === "12" ? 12 : 8;
 const HARD = N === 12;
 const COUNT = HARD ? 10 : 6;
-const DIRS = HARD ? [[0, 1], [1, 0], [1, 1], [-1, 1], [0, -1], [-1, 0], [-1, -1], [1, -1]] : [[0, 1], [1, 0]];
+const STRAIGHT = [[0, 1], [1, 0], [0, -1], [-1, 0]], DIAG = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
+const DIRS = HARD ? STRAIGHT.concat(DIAG) : [[0, 1], [1, 0]];
 const THEME_PARAM = PARAMS.get("theme");
 const BAND = ["#ff6b6b", "#ffd23f", "#4ade80", "#60a5fa", "#c084fc", "#fb923c", "#2dd4bf", "#f472b6", "#a3e635", "#94a3b8"];
 document.documentElement.classList.add(HARD ? "size12" : "size8");
@@ -282,22 +283,34 @@ function makeGrid() {
     const pool = shuffle(th.words[LANG].split(" ").map(show => ({ show, key: norm(show) }))
       .filter(w => w.key.length >= 3 && w.key.length <= N));
     const g = Array(N * N).fill(""), placed = [];
+    // the directions, planned: hard grids get about half their words on a diagonal (they fit in fewer places,
+    // so left to chance they came out rarely — 1 word in 5, a third of the grids with none)
+    const turn = Math.floor(Math.random() * 4);
+    const plan = HARD ? shuffle([...Array(COUNT).keys()].map(k => (k % 2 ? DIAG : STRAIGHT)[(Math.floor(k / 2) + turn) % 4])) : [];
     for (const w of pool.sort((a, b) => b.key.length - a.key.length)) {
       if (placed.length >= COUNT) break;
       if (placed.some(p => p.key === w.key)) continue;
-      let done = false;
-      for (let k = 0; k < 150 && !done; k++) {
-        const [dr, dc] = DIRS[Math.floor(Math.random() * DIRS.length)];
-        const r0 = Math.floor(Math.random() * N), c0 = Math.floor(Math.random() * N);
-        const cells = [...w.key].map((_, j) => [r0 + dr * j, c0 + dc * j]);
-        if (cells.some(([r, c]) => r < 0 || r >= N || c < 0 || c >= N)) continue;
-        if (cells.some(([r, c], j) => g[r * N + c] && g[r * N + c] !== w.key[j])) continue;
-        cells.forEach(([r, c], j) => { g[r * N + c] = w.key[j]; });
-        placed.push({ ...w, cells: cells.map(([r, c]) => r * N + c), found: false, colour: null });
-        done = true;
-      }
+      const wanted = plan[placed.length];
+      // every place the word can go in that direction (else in any direction): one of them at random
+      const spots = d => {
+        const out = [];
+        for (let r0 = 0; r0 < N; r0++) for (let c0 = 0; c0 < N; c0++) {
+          const cells = [...w.key].map((_, j) => [r0 + d[0] * j, c0 + d[1] * j]);
+          if (cells.some(([r, c]) => r < 0 || r >= N || c < 0 || c >= N)) continue;
+          if (cells.some(([r, c], j) => g[r * N + c] && g[r * N + c] !== w.key[j])) continue;
+          out.push(cells);
+        }
+        return out;
+      };
+      let options = wanted ? spots(wanted) : [];
+      if (!options.length) for (const d of shuffle(DIRS.slice())) { options = spots(d); if (options.length) break; }
+      if (!options.length) continue;
+      const cells = options[Math.floor(Math.random() * options.length)];
+      cells.forEach(([r, c], j) => { g[r * N + c] = w.key[j]; });
+      placed.push({ ...w, cells: cells.map(([r, c]) => r * N + c), found: false, colour: null });
     }
     if (placed.length < COUNT) continue;
+    if (HARD && placed.filter(w => { const d = Math.abs(w.cells[1] - w.cells[0]); return d === N + 1 || d === N - 1; }).length < 3) continue;
     // the other squares: letters of the theme's own words, so the grid looks like the words
     const letters = pool.map(w => w.key).join("");
     for (let tries = 0; tries < 20; tries++) {
