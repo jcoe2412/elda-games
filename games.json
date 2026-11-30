@@ -206,9 +206,9 @@
       "nl": "Geheime code"
     },
     "description": {
-      "en": "Find the hidden code of colours in 10 tries. After each try you see how many colours are in the right place, and how many are in the code but elsewhere.",
+      "en": "Find the hidden code of colours in 10 tries. After each try: how many colours are in the right place, and how many are elsewhere.",
       "fr": "Trouvez le code de couleurs caché en 10 essais. Après chaque essai : combien de couleurs sont bien placées, et combien mal placées.",
-      "nl": "Zoek de verborgen kleurencode in 10 pogingen. Na elke poging ziet u hoeveel kleuren op de goede plaats staan, en hoeveel in de code zitten maar ergens anders."
+      "nl": "Zoek de verborgen kleurencode in 10 pogingen. Na elke poging: hoeveel kleuren op de goede plaats staan, en hoeveel ergens anders."
     },
     "thumbnail": "code/thumbnail.svg",
     "options": [
@@ -270,6 +270,77 @@
               "en": "Yes",
               "fr": "Oui",
               "nl": "Ja"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "naval",
+    "label": "Naval Battle",
+    "labels": {
+      "en": "Naval Battle",
+      "fr": "Bataille navale",
+      "nl": "Zeeslag"
+    },
+    "description": {
+      "en": "Find and sink the computer's hidden ships before it sinks yours. Aim with the arrows, fire with OK.",
+      "fr": "Trouvez et coulez les bateaux cachés de l'ordinateur avant qu'il ne coule les vôtres. Visez avec les flèches, tirez avec OK.",
+      "nl": "Vind en laat de verborgen schepen van de computer zinken voordat hij de uwe laat zinken. Mik met de pijltjes, schiet met OK."
+    },
+    "thumbnail": "naval/thumbnail.svg",
+    "options": [
+      {
+        "param": "size",
+        "label": {
+          "en": "Size of the sea",
+          "fr": "Taille de la mer",
+          "nl": "Grootte van de zee"
+        },
+        "default": "8",
+        "choices": [
+          {
+            "value": "8",
+            "label": {
+              "en": "8 × 8, 4 ships (shorter)",
+              "fr": "8 × 8, 4 bateaux (plus court)",
+              "nl": "8 × 8, 4 schepen (korter)"
+            }
+          },
+          {
+            "value": "10",
+            "label": {
+              "en": "10 × 10, 5 ships (longer)",
+              "fr": "10 × 10, 5 bateaux (plus long)",
+              "nl": "10 × 10, 5 schepen (langer)"
+            }
+          }
+        ]
+      },
+      {
+        "param": "ai",
+        "label": {
+          "en": "The computer",
+          "fr": "L'ordinateur",
+          "nl": "De computer"
+        },
+        "default": "easy",
+        "choices": [
+          {
+            "value": "easy",
+            "label": {
+              "en": "Calm (easier)",
+              "fr": "Tranquille (plus facile)",
+              "nl": "Rustig (makkelijker)"
+            }
+          },
+          {
+            "value": "smart",
+            "label": {
+              "en": "Sharp (harder)",
+              "fr": "Malin (plus difficile)",
+              "nl": "Slim (moeilijker)"
             }
           }
         ]

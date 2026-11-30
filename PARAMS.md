@@ -1,8 +1,8 @@
 # Game URL Parameters
 
-All eight single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
-`memory/index.html`, `breakout/index.html`, `tetris/index.html`, `puzzle/index.html` and
-`code/index.html`) accept the following
+All nine single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
+`memory/index.html`, `breakout/index.html`, `tetris/index.html`, `puzzle/index.html`,
+`code/index.html` and `naval/index.html`) accept the following
 query-string parameters. Parameters can be combined freely, e.g.:
 
     memory/index.html?lang=fr&voice=0&pairs=4
@@ -134,3 +134,19 @@ only what needs changing is changed.
 |-----------|-------|--------|
 | `size`    | `3` / `4` *(default)* / `5` | spaces in the code; the colours are two more (5, 6 or 7) |
 | `repeat`  | `1` | a colour may come back in the code (not by default) |
+
+---
+
+### Naval Battle-specific behaviour
+
+Sink the computer's hidden fleet before it sinks yours, one shot each in turn. Ships never touch
+(not even by a corner), so the water around a sunk ship is marked at once. The fleet is placed at
+random and shown first with "Play" / "Another placement" (← → choose, OK confirms). Then ← → ↑ ↓
+aim at the computer's sea, OK fires; columns A–H (A–J) and rows 1–8 (1–10) name the squares, so
+they can be called out ("B4!"). By default the computer fires at random until it hits, then
+finishes that ship; `ai=smart` aims where the remaining ships can still be.
+
+| Parameter | Value | Effect |
+|-----------|-------|--------|
+| `size`    | `8` *(default)* / `10` | 8 × 8 with ships of 4, 3, 3, 2 — or 10 × 10 with 5, 4, 3, 3, 2 |
+| `ai`      | `easy` *(default)* / `smart` | how well the computer aims |

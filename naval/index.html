@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Naval Battle</title>
+<style>
+  :root {
+    --bg:      #0e0e1c;
+    --cover:   #16163a;
+    --face:    #1e1e40;
+    --accent:  #6c63ff;
+    --matched: #00c897;
+    --green:   #22bb33;
+    --red:     #dd2200;
+    --hit:     #ff4d4d;
+    --dim:     #555;
+    --text:    #e0e0e0;
+    --sea:     #123a5c;
+    --sea2:    #0f3150;
+    --ship:    #8f9bb3;
+    --cell:    min(7.6vh, 5vw);     /* the sea you fire at (8 × 8); 10 × 10 sets a smaller one */
+    --small:   calc(var(--cell) * .52);
+  }
+  html.size10 { --cell: min(6.2vh, 4vw); }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: 'Segoe UI', Arial, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; user-select: none;
+  }
+  #game { display: flex; flex-direction: column; align-items: center; gap: .45rem; padding: .3rem; }
+  h1 { font-size: 2.3rem; font-weight: 900; letter-spacing: .06em; }
+  #status { font-size: 2rem; font-weight: 700; min-height: 2.5rem; text-align: center; letter-spacing: .02em; transition: color .25s; }
+  #status.your-turn { color: #4488ff; }
+  #status.miss      { color: #7fb2e5; }
+  #status.hit       { color: var(--hit); }
+  #status.sunk      { color: #ff9a2e; }
+  #status.waiting   { color: #ddaa00; }
+  #status.win       { color: var(--green); }
+  #status.lose      { color: var(--red); }
+  #status.idle      { color: var(--dim); }
+
+  #main { display: flex; align-items: flex-start; gap: 2.2rem; }
+  .panel-title { font-size: 1.2rem; font-weight: 800; color: #9a9ac0; margin-bottom: .3rem; text-align: center; }
+
+  /* A sea: a header row (A B C …) and a header column (1 2 3 …) around the squares */
+  .grid { display: grid; gap: 2px; }
+  .grid .lab { display: flex; align-items: center; justify-content: center; color: #9a9ac0; font-weight: 800; }
+  .sq {
+    position: relative; border-radius: 4px;
+    background: var(--sea);
+    background-image: radial-gradient(circle at 30% 30%, #1a4a72 0, transparent 60%);
+    display: flex; align-items: center; justify-content: center; font-weight: 900; line-height: 1;
+  }
+  .sq.ship  { background: var(--ship); background-image: none; }
+  .sq.miss::after { content: ""; width: 26%; height: 26%; border-radius: 50%; background: #cfe3ff; }
+  .sq.sea   { background: var(--sea2); background-image: none; }
+  .sq.sea::after { content: ""; width: 14%; height: 14%; border-radius: 50%; background: #4d6f94; }
+  .sq.hit   { background: #5a1a1a; background-image: none; color: var(--hit); }
+  .sq.hit::after { content: "✖"; }
+  .sq.sunk  { background: #8a2a1a; color: #ffd2c4; box-shadow: inset 0 0 0 2px #ff9a2e; }
+  .sq.cursor { outline: 4px solid #fff; outline-offset: 1px; z-index: 1; }
+  .sq.last  { box-shadow: inset 0 0 0 3px #ffd23f; }
+
+  #target .lab { font-size: calc(var(--cell) * .42); }
+  #target { grid-template-columns: calc(var(--cell) * .7) repeat(var(--n), var(--cell));
+            grid-template-rows: calc(var(--cell) * .7) repeat(var(--n), var(--cell)); }
+  #target .sq { font-size: calc(var(--cell) * .55); }
+
+  #fleet .lab { font-size: calc(var(--small) * .5); }
+  #fleet { grid-template-columns: calc(var(--small) * .8) repeat(var(--n), var(--small));
+           grid-template-rows: calc(var(--small) * .8) repeat(var(--n), var(--small)); gap: 1px; }
+  #fleet .sq { font-size: calc(var(--small) * .6); border-radius: 3px; }
+
+  #side { display: flex; flex-direction: column; gap: .8rem; padding-top: .2rem; }
+  .ships { display: flex; flex-direction: column; gap: .35rem; }
+  .ships .row { display: flex; gap: 3px; align-items: center; }
+  .ships .row i { width: 1.15rem; height: 1.15rem; border-radius: 3px; background: var(--ship); display: block; }
+  .ships .row.gone i { background: #8a2a1a; }
+  .ships .row.gone::after { content: "✔"; color: var(--green); font-weight: 900; margin-left: .4rem; }
+  .legend { color: #9a9ac0; font-size: 1.1rem; line-height: 1.5; }
+  .legend b { color: var(--text); }
+
+  /* The choice under the sea at the start: this fleet, or another placement */
+  #choices { display: flex; gap: 1.2rem; min-height: 3.4rem; }
+  #choices.hidden { display: none; }
+  .choice {
+    font: inherit; font-size: 1.5rem; font-weight: 800; color: var(--text);
+    padding: .45rem 1.4rem; border-radius: 14px; background: var(--face); border: 3px solid #333366; cursor: pointer;
+  }
+  .choice.focused { border-color: var(--accent); box-shadow: 0 0 0 4px #6c63ff55; background: #2a2a5a; }
+</style>
+</head>
+<body>
+<div id="game">
+  <h1 id="title-el"></h1>
+  <div id="status" class="idle"></div>
+  <div id="main">
+    <div>
+      <div class="panel-title" id="target-title"></div>
+      <div class="grid" id="target"></div>
+    </div>
+    <div id="side">
+      <div id="fleet-box">
+        <div class="panel-title" id="fleet-title"></div>
+        <div class="grid" id="fleet"></div>
+      </div>
+      <div>
+        <div class="panel-title" id="enemy-ships-title"></div>
+        <div class="ships" id="enemy-ships"></div>
+      </div>
+      <div class="legend" id="legend"></div>
+    </div>
+  </div>
+  <div id="choices" class="hidden">
+    <button class="choice" id="choice-0" tabindex="-1"></button>
+    <button class="choice" id="choice-1" tabindex="-1"></button>
+  </div>
+</div>
+
+<script>
+// ── i18n ──────────────────────────────────────────────────────────────────
+const PARAMS = new URLSearchParams(location.search);
+const LANG = (() => {
+  const l = (PARAMS.get("lang") || "en").split(/[-_]/)[0].toLowerCase();
+  return ["fr", "nl"].includes(l) ? l : "en";
+})();
+
+const T = {
+  en: {
+    title: "Naval Battle", ready: "Here is your fleet. Ready?", play: "▶ Play", another: "🔄 Another placement",
+    yourTurn: "Your shot — choose a square", aiming: "The computer is aiming…",
+    miss: c => `${c}: miss`, hit: c => `${c}: hit!`, sunk: c => `${c}: hit and sunk!`,
+    aiMiss: c => `The computer fired at ${c}: miss`, aiHit: c => `The computer hit your ship at ${c}!`,
+    aiSunk: c => `The computer sank your ship at ${c}!`, already: "Already fired there",
+    youWin: "You sank the whole fleet! 🎉", youLose: "The computer sank your fleet", pressAgain: "Press any key for a new game",
+    target: "The computer's sea", fleet: "Your fleet", left: "Its ships",
+    legend: "<b>← → ↑ ↓</b> aim<br><b>OK</b> fire", legendPlace: "<b>← →</b> choose<br><b>OK</b> confirm",
+  },
+  fr: {
+    title: "Bataille navale", ready: "Voici votre flotte. Prêt ?", play: "▶ Jouer", another: "🔄 Autre placement",
+    yourTurn: "À vous de tirer — choisissez une case", aiming: "L'ordinateur vise…",
+    miss: c => `${c} : à l'eau`, hit: c => `${c} : touché !`, sunk: c => `${c} : touché, coulé !`,
+    aiMiss: c => `L'ordinateur a tiré en ${c} : à l'eau`, aiHit: c => `L'ordinateur a touché votre bateau en ${c} !`,
+    aiSunk: c => `L'ordinateur a coulé votre bateau en ${c} !`, already: "Vous avez déjà tiré ici",
+    youWin: "Vous avez coulé toute la flotte ! 🎉", youLose: "L'ordinateur a coulé votre flotte", pressAgain: "Appuyez sur une touche pour une nouvelle partie",
+    target: "La mer de l'ordinateur", fleet: "Votre flotte", left: "Ses bateaux",
+    legend: "<b>← → ↑ ↓</b> viser<br><b>OK</b> tirer", legendPlace: "<b>← →</b> choisir<br><b>OK</b> valider",
+  },
+  nl: {
+    title: "Zeeslag", ready: "Dit is uw vloot. Klaar?", play: "▶ Spelen", another: "🔄 Andere opstelling",
+    yourTurn: "Uw schot — kies een vakje", aiming: "De computer mikt…",
+    miss: c => `${c}: mis`, hit: c => `${c}: raak!`, sunk: c => `${c}: raak en gezonken!`,
+    aiMiss: c => `De computer schoot op ${c}: mis`, aiHit: c => `De computer raakte uw schip op ${c}!`,
+    aiSunk: c => `De computer liet uw schip op ${c} zinken!`, already: "Daar heeft u al geschoten",
+    youWin: "U heeft de hele vloot laten zinken! 🎉", youLose: "De computer liet uw vloot zinken", pressAgain: "Druk een toets in voor een nieuw spel",
+    target: "De zee van de computer", fleet: "Uw vloot", left: "Zijn schepen",
+    legend: "<b>← → ↑ ↓</b> mikken<br><b>OK</b> schieten", legendPlace: "<b>← →</b> kiezen<br><b>OK</b> bevestigen",
+  },
+}[LANG];
+
+// ── Text-to-speech ────────────────────────────────────────────────────────
+const VOICE = PARAMS.get("voice") !== "0";
+const SPEECH_LANG = { en: "en-US", fr: "fr-FR", nl: "nl-NL" }[LANG];
+const TV = {
+  en: { ready: "Here is your fleet. Press OK to play, or choose another placement.",
+        start: "Your turn! The arrows aim, and OK fires.",
+        miss: "Miss.", hit: "Hit!", sunk: "Hit and sunk!",
+        aiMiss: c => `The computer fired at ${c}. Miss.`, aiHit: c => `The computer hit your ship at ${c}.`,
+        aiSunk: c => `The computer sank your ship at ${c}.`,
+        youWin: "Well done! You sank the whole fleet!", youLose: "The computer sank your fleet.", pressAgain: "Press any key for a new game." },
+  fr: { ready: "Voici votre flotte. Appuyez sur OK pour jouer, ou choisissez un autre placement.",
+        start: "À vous ! Les flèches pour viser, et OK pour tirer.",
+        miss: "À l'eau.", hit: "Touché !", sunk: "Touché, coulé !",
+        aiMiss: c => `L'ordinateur a tiré en ${c}. À l'eau.`, aiHit: c => `L'ordinateur a touché votre bateau en ${c}.`,
+        aiSunk: c => `L'ordinateur a coulé votre bateau en ${c}.`,
+        youWin: "Bravo ! Vous avez coulé toute la flotte !", youLose: "L'ordinateur a coulé votre flotte.", pressAgain: "Appuyez sur une touche pour une nouvelle partie." },
+  nl: { ready: "Dit is uw vloot. Druk op OK om te spelen, of kies een andere opstelling.",
+        start: "Uw beurt! Met de pijltjes mikken, en OK om te schieten.",
+        miss: "Mis.", hit: "Raak!", sunk: "Raak en gezonken!",
+        aiMiss: c => `De computer schoot op ${c}. Mis.`, aiHit: c => `De computer raakte uw schip op ${c}.`,
+        aiSunk: c => `De computer liet uw schip op ${c} zinken.`,
+        youWin: "Goed gedaan! U heeft de hele vloot laten zinken!", youLose: "De computer liet uw vloot zinken.", pressAgain: "Druk een toets in voor een nieuw spel." },
+}[LANG];
+
+let _voice = null, _ttsReady = false;
+function _pickVoice() {
+  const vv = window.speechSynthesis.getVoices();
+  _voice = vv.find(v => v.lang === SPEECH_LANG && v.localService) || vv.find(v => v.lang.startsWith(LANG) && v.localService)
+        || vv.find(v => v.lang === SPEECH_LANG) || vv.find(v => v.lang.startsWith(LANG)) || null;
+}
+function ensureTTS() {
+  if (!VOICE || _ttsReady || !window.speechSynthesis) return;
+  _ttsReady = true;
+  if (window.speechSynthesis.getVoices().length) _pickVoice();
+  else window.speechSynthesis.addEventListener('voiceschanged', _pickVoice, { once: true });
+}
+// Inside EldaTV the TV speaks for the game: "elda_hello" → "elda_host" {speech}; "elda_speak" → "elda_spoken".
+const EldaHostSpeech = (() => {
+  let available = false, seq = 0;
+  const pending = new Map();
+  const settleAll = () => { pending.forEach(r => r()); pending.clear(); };
+  window.addEventListener("message", (e) => {
+    if (e.source !== window.parent || window.parent === window) return;
+    const d = e.data || {};
+    if (d.type === "elda_host" && d.speech) available = true;
+    else if (d.type === "elda_spoken" && pending.has(d.id)) { pending.get(d.id)(); pending.delete(d.id); }
+  });
+  if (window.parent !== window) window.parent.postMessage({ type: "elda_hello" }, "*");
+  function speak(text) {
+    settleAll();
+    const id = ++seq;
+    return new Promise(resolve => {
+      pending.set(id, resolve);
+      window.parent.postMessage({ type: "elda_speak", id, text }, "*");
+      setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve(); } }, 10000);
+    });
+  }
+  return { get available() { return available; }, speak };
+})();
+function speak(text) {
+  if (VOICE && EldaHostSpeech.available) return EldaHostSpeech.speak(text);
+  if (!VOICE || !window.speechSynthesis) return Promise.resolve();
+  window.speechSynthesis.cancel();
+  return new Promise(resolve => {
+    const u = new SpeechSynthesisUtterance(text);
+    if (_voice) u.voice = _voice;
+    u.lang = SPEECH_LANG; u.rate = 1.05; u.volume = 1.0;
+    u.onend = resolve; u.onerror = resolve;
+    window.speechSynthesis.speak(u);
+  });
+}
+
+// ── Audio ──────────────────────────────────────────────────────────────────
+let audioCtx = null;
+function getCtx() { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); return audioCtx; }
+function unlockAudio() { if (audioCtx?.state === "suspended") audioCtx.resume(); }
+function beep(freq, type, duration, volume = 0.35, startDelay = 0) {
+  try {
+    const ctx = getCtx(), osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = type; osc.frequency.value = freq;
+    const t = ctx.currentTime + startDelay;
+    gain.gain.setValueAtTime(volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    osc.start(t); osc.stop(t + duration);
+  } catch (_) {}
+}
+const playTick  = () => beep(620, "sine", 0.04, 0.10);
+const playBump  = () => beep(160, "sine", 0.10, 0.18);
+const playSplash = () => { beep(300, "sine", 0.18, 0.22); beep(180, "sine", 0.25, 0.15, 0.08); };
+const playHit   = () => { beep(140, "sawtooth", 0.25, 0.3); beep(90, "square", 0.3, 0.2, 0.05); };
+const playSunk  = () => [[392, 0], [330, .15], [262, .3]].forEach(([f, d]) => beep(f, "sawtooth", .22, .25, d));
+const playWin   = () => [[523,0],[659,.13],[784,.26],[1046,.40]].forEach(([f,d]) => beep(f,"sine",.28,.4,d));
+const playLose  = () => [[392,0],[330,.18],[262,.36]].forEach(([f,d]) => beep(f,"sine",.3,.3,d));
+
+// ── Game constants ─────────────────────────────────────────────────────────
+// ?size=8|10 — an 8 × 8 sea with 4 ships (default) or 10 × 10 with 5. ?ai=smart — a computer that aims better
+// (by default it fires at random until it hits, then finishes that ship).
+const N = PARAMS.get("size") === "10" ? 10 : 8;
+const SHIPS = N === 10 ? [5, 4, 3, 3, 2] : [4, 3, 3, 2];
+const SMART = PARAMS.get("ai") === "smart";
+const COLS = "ABCDEFGHIJ";
+const AI_AIM_MS = 700, RESULT_MS = 950;
+if (N === 10) document.documentElement.classList.add("size10");
+document.documentElement.style.setProperty("--n", String(N));
+const name = i => COLS[i % N] + (Math.floor(i / N) + 1);
+const rc = i => [Math.floor(i / N), i % N];
+const around = (i, diag) => {
+  const [r, c] = rc(i), out = [];
+  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+    if ((!dr && !dc) || (!diag && dr && dc)) continue;
+    const rr = r + dr, cc = c + dc;
+    if (rr >= 0 && rr < N && cc >= 0 && cc < N) out.push(rr * N + cc);
+  }
+  return out;
+};
+
+// A fleet placed at random: the ships never touch, not even by a corner
+function placeFleet() {
+  for (let attempt = 0; attempt < 500; attempt++) {
+    const taken = new Set(), ships = [];
+    let ok = true;
+    for (const len of SHIPS) {
+      let placed = false;
+      for (let k = 0; k < 300 && !placed; k++) {
+        const horiz = Math.random() < .5;
+        const r = Math.floor(Math.random() * (horiz ? N : N - len + 1)), c = Math.floor(Math.random() * (horiz ? N - len + 1 : N));
+        const cells = Array.from({ length: len }, (_, j) => horiz ? r * N + c + j : (r + j) * N + c);
+        if (cells.some(x => taken.has(x) || around(x, true).some(y => taken.has(y)))) continue;
+        cells.forEach(x => taken.add(x));
+        ships.push({ cells, hits: [] });
+        placed = true;
+      }
+      if (!placed) { ok = false; break; }
+    }
+    if (ok) return ships;
+  }
+  throw new Error("no placement");
+}
+
+// ── State ──────────────────────────────────────────────────────────────────
+// a side: its ships and the shots fired at it (0 not yet, 1 miss, 2 hit, 3 water known around a sunk ship)
+let enemy = null, mine = null;
+let phase = "place";       // place | play | ai | won | lost
+let cursor = 0, choice = 0;
+let lastAi = -1, lastMine = -1;
+
+function newSide() { return { ships: placeFleet(), shots: Array(N * N).fill(0) }; }
+const shipAt = (side, i) => side.ships.find(s => s.cells.includes(i));
+const sunk = s => s.hits.length === s.cells.length;
+const allSunk = side => side.ships.every(sunk);
+
+// a shot at a side: "miss" | "hit" | "sunk" | null (already fired there)
+function fire(side, i) {
+  if (side.shots[i] !== 0) return null;
+  const s = shipAt(side, i);
+  if (!s) { side.shots[i] = 1; return "miss"; }
+  side.shots[i] = 2; s.hits.push(i);
+  if (!sunk(s)) return "hit";
+  // a sunk ship: the water all around it is known (ships never touch)
+  s.cells.forEach(x => around(x, true).forEach(y => { if (side.shots[y] === 0) side.shots[y] = 3; }));
+  return "sunk";
+}
+
+// ── The computer's shot ────────────────────────────────────────────────────
+function aiPick() {
+  const shots = mine.shots;
+  const open = [];
+  for (let i = 0; i < N * N; i++) if (shots[i] === 0) open.push(i);
+  // a ship hit but not sunk: finish it (along its line when two hits show the direction)
+  const wounded = mine.ships.filter(s => s.hits.length && !sunk(s));
+  if (wounded.length) {
+    const hits = wounded[0].hits.slice().sort((a, b) => a - b);
+    let cands = [];
+    if (hits.length >= 2) {
+      const horiz = rc(hits[0])[0] === rc(hits[1])[0];
+      const [a, b] = [hits[0], hits[hits.length - 1]];
+      if (horiz) { if (a % N > 0) cands.push(a - 1); if (b % N < N - 1) cands.push(b + 1); }
+      else { if (a - N >= 0) cands.push(a - N); if (b + N < N * N) cands.push(b + N); }
+    } else cands = around(hits[0], false);
+    cands = cands.filter(i => shots[i] === 0);
+    if (cands.length) return cands[Math.floor(Math.random() * cands.length)];
+  }
+  if (!SMART) return open[Math.floor(Math.random() * open.length)];
+  // the smart one: where the most of the remaining ships could still lie
+  const left = mine.ships.filter(s => !sunk(s)).map(s => s.cells.length);
+  const score = Array(N * N).fill(0);
+  for (const len of left) for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) for (const horiz of [true, false]) {
+    if (horiz ? c + len > N : r + len > N) continue;
+    const cells = Array.from({ length: len }, (_, j) => horiz ? r * N + c + j : (r + j) * N + c);
+    if (cells.every(x => shots[x] === 0)) cells.forEach(x => score[x]++);
+  }
+  const best = Math.max(...open.map(i => score[i]));
+  const top = open.filter(i => score[i] === best);
+  return top[Math.floor(Math.random() * top.length)];
+}
+
+// ── DOM ────────────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const statusEl = $("status");
+$("title-el").textContent = T.title;
+$("enemy-ships-title").textContent = T.left;
+function setStatus(text, cls) { statusEl.textContent = text; statusEl.className = cls; }
+
+function drawGrid(el, side, opts) {
+  el.innerHTML = "";
+  el.appendChild(document.createElement("div"));
+  for (let c = 0; c < N; c++) { const d = document.createElement("div"); d.className = "lab"; d.textContent = COLS[c]; el.appendChild(d); }
+  for (let r = 0; r < N; r++) {
+    const d = document.createElement("div"); d.className = "lab"; d.textContent = String(r + 1); el.appendChild(d);
+    for (let c = 0; c < N; c++) {
+      const i = r * N + c, q = document.createElement("div");
+      q.className = "sq";
+      const s = shipAt(side, i), st = side.shots[i];
+      if (opts.showShips && s) q.classList.add("ship");
+      if (st === 1) q.classList.add("miss");
+      if (st === 3) q.classList.add("sea");
+      if (st === 2) q.classList.add(sunk(s) ? "sunk" : "hit");
+      if (st === 2 && sunk(s)) q.classList.add("hit");
+      if (opts.cursor === i) q.classList.add("cursor");
+      if (opts.last === i) q.classList.add("last");
+      if (opts.click) q.addEventListener("click", () => opts.click(i));
+      el.appendChild(q);
+    }
+  }
+}
+
+function render() {
+  const placing = phase === "place";
+  // while placing, the big sea shows your own fleet; then it is the computer's sea you fire at
+  $("target-title").textContent = placing ? T.fleet : T.target;
+  if (placing) drawGrid($("target"), mine, { showShips: true });
+  else drawGrid($("target"), enemy, { showShips: phase === "lost", cursor: phase === "play" ? cursor : -1, last: lastMine,
+                                       click: i => { if (phase === "play") { cursor = i; shoot(); } } });
+  $("fleet-box").style.display = placing ? "none" : "";
+  $("fleet-title").textContent = T.fleet;
+  if (!placing) drawGrid($("fleet"), mine, { showShips: true, last: lastAi });
+  const box = $("enemy-ships");
+  box.innerHTML = "";
+  enemy.ships.slice().sort((a, b) => b.cells.length - a.cells.length).forEach(s => {
+    const row = document.createElement("div");
+    row.className = "row" + (sunk(s) ? " gone" : "");
+    s.cells.forEach(() => row.appendChild(document.createElement("i")));
+    box.appendChild(row);
+  });
+  $("legend").innerHTML = placing ? T.legendPlace : T.legend;
+  $("choices").classList.toggle("hidden", !placing);
+  if (placing) {
+    $("choice-0").textContent = T.play; $("choice-1").textContent = T.another;
+    [0, 1].forEach(i => $("choice-" + i).classList.toggle("focused", i === choice));
+  }
+}
+
+// ── Play ───────────────────────────────────────────────────────────────────
+function moveCursor(dr, dc) {
+  if (phase === "place") {
+    const next = dr < 0 || dc < 0 ? 0 : 1;
+    if (next !== choice) { choice = next; playTick(); render(); }
+    return;
+  }
+  if (phase !== "play" && phase !== "ai") return;
+  const [r, c] = rc(cursor);
+  const rr = Math.max(0, Math.min(N - 1, r + dr)), cc = Math.max(0, Math.min(N - 1, c + dc));
+  if (rr === r && cc === c) { playBump(); return; }
+  cursor = rr * N + cc; playTick(); render();
+}
+
+function ok() {
+  if (phase === "place") {
+    if (choice === 1) { mine = newSide(); playTick(); render(); return; }
+    startPlay();
+    return;
+  }
+  if (phase === "play") shoot();
+}
+
+function shoot() {
+  if (phase !== "play") return;
+  const res = fire(enemy, cursor);
+  if (!res) { playBump(); setStatus(T.already, "waiting"); setTimeout(() => { if (phase === "play") setStatus(T.yourTurn, "your-turn"); }, 1400); return; }
+  lastMine = cursor;
+  const c = name(cursor);
+  setStatus(T[res](c), res);
+  ({ miss: playSplash, hit: playHit, sunk: playSunk })[res]();
+  speak(TV[res]);
+  if (allSunk(enemy)) { phase = "won"; render(); setTimeout(win, 700); return; }
+  phase = "ai";
+  render();
+  setTimeout(aiTurn, RESULT_MS);
+}
+
+function aiTurn() {
+  if (phase !== "ai") return;
+  setStatus(T.aiming, "waiting");
+  setTimeout(() => {
+    if (phase !== "ai") return;
+    const i = aiPick(), res = fire(mine, i);
+    lastAi = i;
+    const c = name(i);
+    const key = { miss: "aiMiss", hit: "aiHit", sunk: "aiSunk" }[res];
+    setStatus(T[key](c), res);
+    ({ miss: playSplash, hit: playHit, sunk: playSunk })[res]();
+    speak(TV[key](c));
+    if (allSunk(mine)) { phase = "lost"; render(); setTimeout(lose, 900); return; }
+    render();
+    setTimeout(() => { if (phase === "ai") { phase = "play"; setStatus(T.yourTurn, "your-turn"); render(); } }, RESULT_MS + 300);
+  }, AI_AIM_MS);
+}
+
+function win() {
+  setStatus(T.youWin, "win"); playWin(); speak(TV.youWin);
+  setTimeout(() => { if (phase === "won") { setStatus(T.pressAgain, "idle"); speak(TV.pressAgain); } }, 2600);
+}
+function lose() {
+  setStatus(T.youLose, "lose"); playLose(); speak(TV.youLose);
+  setTimeout(() => { if (phase === "lost") { setStatus(T.pressAgain, "idle"); speak(TV.pressAgain); } }, 3200);
+}
+
+function startPlay() {
+  phase = "play";
+  cursor = Math.floor(N / 2) * N + Math.floor(N / 2) - 1;
+  setStatus(T.yourTurn, "your-turn");
+  render();
+  speak(TV.start);
+}
+
+function newGame() {
+  ensureTTS();
+  enemy = newSide(); mine = newSide();
+  phase = "place"; choice = 0; lastAi = -1; lastMine = -1;
+  setStatus(T.ready, "idle");
+  render();
+  speak(TV.ready);
+}
+
+function back() { window.parent.postMessage({ type: "elda_back" }, "*"); }
+[0, 1].forEach(i => $("choice-" + i).addEventListener("click", () => { if (phase === "place") { choice = i; ok(); } }));
+
+// ── Keyboard ───────────────────────────────────────────────────────────────
+document.addEventListener("keydown", e => {
+  unlockAudio(); ensureTTS();
+  if (e.key === "Escape" || e.key === "Backspace") { e.preventDefault(); back(); return; }
+  if (phase === "won" || phase === "lost") { newGame(); return; }
+  switch (e.key) {
+    case "ArrowLeft":  e.preventDefault(); moveCursor(0, -1); break;
+    case "ArrowRight": e.preventDefault(); moveCursor(0, +1); break;
+    case "ArrowUp":    e.preventDefault(); moveCursor(-1, 0); break;
+    case "ArrowDown":  e.preventDefault(); moveCursor(+1, 0); break;
+    case "Enter":
+    case " ":          e.preventDefault(); ok(); break;
+  }
+});
+
+// ── Gamepad (and Elda's IR remote, which EldaTV presents as a gamepad) ─────────
+function eldaPad() {
+  const pads = [...(navigator.getGamepads?.() || [])].filter(p => p && p.connected);
+  if (pads.length <= 1) return pads[0] || null;
+  const n = Math.max(...pads.map(p => p.buttons.length));
+  return {
+    buttons: Array.from({ length: n }, (_, i) => ({ pressed: pads.some(p => p.buttons[i]?.pressed) })),
+    axes: [0, 1].map(a => pads.reduce((v, p) => Math.abs(p.axes[a] || 0) > Math.abs(v) ? p.axes[a] : v, 0)),
+  };
+}
+let _gpPrev = [];
+function pollGamepad() {
+  const gp = eldaPad();
+  if (gp) {
+    unlockAudio();
+    const hit = i => gp.buttons[i]?.pressed && !_gpPrev[i];
+    const L = hit(14) || (gp.axes[0] < -.5 && !_gpPrev.axL), R = hit(15) || (gp.axes[0] > .5 && !_gpPrev.axR);
+    const U = hit(12) || (gp.axes[1] < -.5 && !_gpPrev.axU), D = hit(13) || (gp.axes[1] > .5 && !_gpPrev.axD);
+    if (hit(1) || hit(9)) back();
+    else if (phase === "won" || phase === "lost") { if (L || R || U || D || hit(0) || hit(2) || hit(3)) newGame(); }
+    else {
+      if (L) moveCursor(0, -1);
+      if (R) moveCursor(0, +1);
+      if (U) moveCursor(-1, 0);
+      if (D) moveCursor(+1, 0);
+      if (hit(0)) ok();
+    }
+    _gpPrev = gp.buttons.map(b => b.pressed);
+    _gpPrev.axL = gp.axes[0] < -.5; _gpPrev.axR = gp.axes[0] > .5;
+    _gpPrev.axU = gp.axes[1] < -.5; _gpPrev.axD = gp.axes[1] > .5;
+  }
+  requestAnimationFrame(pollGamepad);
+}
+requestAnimationFrame(pollGamepad);
+
+// ── Start ──────────────────────────────────────────────────────────────────
+newGame();
+</script>
+</body>
+</html>
