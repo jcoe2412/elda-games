@@ -84,10 +84,15 @@
     background-image: radial-gradient(circle, #2e2e6a 1.5px, transparent 1.5px);
     background-size: calc(var(--cell) / 5) calc(var(--cell) / 5);
   }
-  /* Focus ring on cover only */
+  /* Focus ring on the face-down side */
   .card.focused .card-cover {
     border-color: var(--accent);
     box-shadow: 0 0 0 3px #6c63ff55;
+  }
+  /* ... and on a face-up card (found or just turned): a ring just outside its own border, so the cursor
+     is still seen on a found card's green */
+  .card.focused .card-face {
+    outline: 4px solid var(--accent); outline-offset: 3px;
   }
 
   /* Face-up side — emoji symbol */
@@ -348,7 +353,7 @@ function shuffle(arr) {
 
 function renderFocus() {
   cards.forEach((c, i) => {
-    c.el.classList.toggle("focused", i === focusIdx && !c.matched && !gameOver);
+    c.el.classList.toggle("focused", i === focusIdx && !gameOver);
   });
 }
 
