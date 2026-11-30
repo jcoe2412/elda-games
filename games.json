@@ -207,7 +207,7 @@
     },
     "description": {
       "en": "Find the hidden code of colours in 10 tries. After each try you see how many colours are in the right place, and how many are in the code but elsewhere.",
-      "fr": "Trouvez le code de couleurs caché en 10 essais. Après chaque essai, vous voyez combien de couleurs sont à la bonne place, et combien sont dans le code mais ailleurs.",
+      "fr": "Trouvez le code de couleurs caché en 10 essais. Après chaque essai : combien de couleurs sont bien placées, et combien mal placées.",
       "nl": "Zoek de verborgen kleurencode in 10 pogingen. Na elke poging ziet u hoeveel kleuren op de goede plaats staan, en hoeveel in de code zitten maar ergens anders."
     },
     "thumbnail": "code/thumbnail.svg",

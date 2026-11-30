@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no"/>
+<title>Secret Code — online</title>
+<!-- Look & feel: the single-player Secret Code (../../code/index.html): same pegs (colour + symbol), same rows,
+     same ● / ○ results, colours and wording. Two players race to crack ONE code the host draws: they try in turn,
+     each sees the other's tries, the first to find it wins (5 tries each; nobody: the code is shown). Added for two
+     players only: whose try a row is (blue / orange), the opponent's try being made live, both scores, a phone
+     layout. -->
+<style>
+  :root {
+    --bg:      #0e0e1c;
+    --cover:   #16163a;
+    --face:    #1e1e40;
+    --accent:  #6c63ff;
+    --matched: #00c897;
+    --green:   #22bb33;
+    --red:     #dd2200;
+    --orange:  #ff9a2e;
+    --yellow:  #ddaa00;
+    --dim:     #555;
+    --text:    #e0e0e0;
+    --p1: #4488ff; --p2: #ff6633;                        /* host / guest */
+    --me: var(--p1); --opp: var(--p2);
+    --peg:     min(6vh, 3.7vw);
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: 'Segoe UI', Arial, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: manipulation;
+  }
+  #game { display: flex; flex-direction: column; align-items: center; gap: .4rem; padding: .3rem; }
+  /* TV: centred and compact, the top-right corner stays light for the call's picture (DEVELOPING.md R36) */
+  @media (min-aspect-ratio: 1/1) { #game { max-width: 78vw; } }
+  h1 { font-size: 2.3rem; font-weight: 900; letter-spacing: .06em; }
+  #status { font-size: 2rem; font-weight: 700; min-height: 2.5rem; text-align: center; letter-spacing: .02em; transition: color .25s; }
+  #status.your-turn { color: var(--me); }
+  #status.waiting   { color: var(--yellow); }
+  #status.win       { color: var(--green); }
+  #status.lose      { color: var(--red); }
+  #status.idle      { color: var(--dim); }
+
+  #main { display: flex; align-items: flex-start; gap: 2.2rem; }
+
+  #board { display: flex; flex-direction: column; gap: calc(var(--peg) * .16);
+           background: var(--cover); border: 2px solid #2a2a5a; border-radius: 14px; padding: .5rem .8rem; }
+  .row { display: flex; align-items: center; gap: calc(var(--peg) * .28);
+         padding: calc(var(--peg) * .08) calc(var(--peg) * .2); border-radius: 12px; border-left: 6px solid transparent; }
+  .row.by1 { border-left-color: var(--p1); }
+  .row.by2 { border-left-color: var(--p2); }
+  .row .n { width: 1.8em; text-align: right; color: var(--dim); font-weight: 700; font-size: calc(var(--peg) * .42); }
+  .row.current.mine   { background: #24244e; box-shadow: 0 0 0 3px var(--me); }
+  .row.current.theirs { background: #20203f; box-shadow: 0 0 0 3px var(--opp); outline: 2px dashed var(--opp); outline-offset: 4px; }
+  .row.future .peg { opacity: .35; }
+
+  .peg {
+    width: var(--peg); height: var(--peg); border-radius: 50%; flex: none;
+    display: flex; align-items: center; justify-content: center;
+    font-size: calc(var(--peg) * .5); font-weight: 900; line-height: 1;
+    border: 2px solid rgba(0, 0, 0, .35);
+  }
+  .peg.empty { background: transparent; border: 2px dashed #3a3a72; }
+  .row.current .peg.cursor { outline: 4px solid #fff; outline-offset: 3px; }
+  .row.current.mine .peg { cursor: pointer; }
+  .peg.masked { background: #2a2a5a; color: #8a8ac0; border-color: #3a3a72; }
+
+  .fb { display: flex; align-items: center; gap: .7rem; min-width: calc(var(--peg) * 3.6);
+        font-size: calc(var(--peg) * .5); font-weight: 800; }
+  .fb .good { color: var(--matched); }
+  .fb .near { color: var(--orange); }
+  .fb .none { color: var(--dim); font-weight: 600; font-size: calc(var(--peg) * .4); }
+
+  #side { display: flex; flex-direction: column; gap: .9rem; padding-top: .3rem; }
+  #palette { display: grid; grid-template-columns: repeat(2, auto); gap: .45rem 1.2rem; justify-content: start; }
+  #palette .item { display: flex; align-items: center; gap: .6rem; font-size: 1.25rem; color: #b8b8d8; cursor: pointer; min-height: 44px; }
+  #palette .peg { width: 2.4rem; height: 2.4rem; font-size: 1.2rem; }
+  #palette .item.on { color: var(--text); font-weight: 700; }
+  #palette .item.on .peg { outline: 3px solid #fff; outline-offset: 2px; }
+  .legend { color: #9a9ac0; font-size: 1.2rem; line-height: 1.5; }
+  .legend b { color: var(--text); }
+  .legend .good { color: var(--matched); font-weight: 800; }
+  .legend .near { color: var(--orange); font-weight: 800; }
+  #try-btn { font: inherit; font-size: 1.3rem; font-weight: 800; color: var(--text); cursor: pointer; min-height: 48px;
+             padding: .45rem 1.1rem; border-radius: 12px; background: var(--face); border: 4px solid var(--me); }
+  #try-btn.armed { background: var(--me); color: #fff; }
+  #try-btn:disabled { opacity: .4; border-color: #333366; cursor: default; }
+  #secret-row { display: flex; align-items: center; flex-wrap: wrap; gap: calc(var(--peg) * .22);
+                padding: .4rem .6rem; border-radius: 12px; background: var(--cover); border: 2px solid #2a2a5a; }
+  #secret-row .label { color: #9a9ac0; font-size: 1.2rem; font-weight: 700; margin-right: .3rem; }
+  #players { font-size: 1.2rem; line-height: 1.5; }
+  #players .me { color: var(--me); font-weight: 800; }
+  #players .opp { color: var(--opp); font-weight: 800; }
+  #again { font: inherit; font-size: 1.3rem; font-weight: 700; min-height: 48px; padding: .5rem 1.6rem;
+           border: 0; border-radius: 99px; background: var(--me); color: #fff; cursor: pointer; }
+  #again:disabled { background: #333; color: var(--dim); cursor: default; }
+  .hidden { display: none !important; }
+
+  /* Phone in portrait: the rows on top, the colours in one line under them, then the button */
+  @media (max-aspect-ratio: 1/1) {
+    :root { --peg: min(4.1vh, 8.4vw); }
+    h1 { font-size: 1.5rem; }
+    #status { font-size: 1.2rem; min-height: 1.6rem; }
+    #main { flex-direction: column; align-items: center; gap: .5rem; }
+    #board { padding: .3rem .4rem; }
+    .fb { min-width: calc(var(--peg) * 3.2); gap: .4rem; }
+    #side { align-items: center; gap: .45rem; padding-top: 0; }
+    #palette { grid-template-columns: repeat(7, auto); gap: .35rem; justify-content: center; }
+    #palette .item { min-height: 0; }
+    #palette .item span { display: none; }
+    #palette .peg { width: min(11vw, 2.9rem); height: min(11vw, 2.9rem); font-size: 1.1rem; }
+    .legend, #legend-keys { display: none; }
+    #side-bottom { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; justify-content: center; }
+    #secret-row { padding: .2rem .4rem; }
+    #secret-row .label, #players { font-size: .95rem; }
+    #try-btn, #again { font-size: 1.05rem; }
+  }
+</style>
+</head>
+<body>
+<div id="game">
+  <h1 id="title"></h1>
+  <div id="status" class="idle"></div>
+  <div id="main">
+    <div id="board"></div>
+    <div id="side">
+      <div id="palette"></div>
+      <div class="legend" id="legend"></div>
+      <div class="legend" id="legend-keys"></div>
+      <div id="side-bottom">
+        <button id="try-btn"></button>
+        <button id="again" class="hidden"></button>
+        <div id="secret-row"></div>
+        <div id="players"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="../elda-online.js"></script>
+<script>
+// ── i18n (en / fr / nl) ────────────────────────────────────────────────────
+const PARAMS = new URLSearchParams(location.search);
+const LANG = (() => {
+  const l = (PARAMS.get("lang") || "en").split(/[-_]/)[0].toLowerCase();
+  return ["fr", "nl"].includes(l) ? l : "en";
+})();
+const T = {
+  en: {
+    title: "Secret Code", yourTurn: n => `Your turn — try ${n} of ${MAX_EACH}`, oppTurn: "Your opponent is trying…",
+    youWin: "You found the code! 🎉", youLose: "Your opponent found the code", draw: "Nobody found it — here is the code",
+    incomplete: "Fill every space first",
+    again: "Play again", waitAgain: "Waiting for your opponent…", oppAgain: "Your opponent wants a rematch",
+    waitOpp: "Waiting for your opponent…", connecting: "Connecting…", lost: "Connection lost — waiting…",
+    oppLeft: "Your opponent left the game", me1: "You are blue", me2: "You are orange",
+    score: (m, o) => `<span class="me">You ${m}</span> – <span class="opp">${o} Opponent</span>`,
+    secret: "The code:", tryBtn: "OK  Try", tryArmed: "Tap again to try",
+    legend: '<span class="good">●</span> right colour, right place<br><span class="near">○</span> right colour, wrong place',
+    keys: "<b>← →</b> choose a space<br><b>↑ ↓</b> change its colour<br><b>OK</b> try",
+    colours: ["Red", "Blue", "Green", "Yellow", "Purple", "Orange", "Turquoise"],
+  },
+  fr: {
+    title: "Code secret", yourTurn: n => `À vous — essai ${n} sur ${MAX_EACH}`, oppTurn: "Votre adversaire essaie…",
+    youWin: "Vous avez trouvé le code ! 🎉", youLose: "Votre adversaire a trouvé le code", draw: "Personne n'a trouvé — voici le code",
+    incomplete: "Remplissez d'abord toutes les cases",
+    again: "Rejouer", waitAgain: "En attente de votre adversaire…", oppAgain: "Votre adversaire veut rejouer",
+    waitOpp: "En attente de votre adversaire…", connecting: "Connexion…", lost: "Connexion perdue — en attente…",
+    oppLeft: "Votre adversaire a quitté la partie", me1: "Vous êtes bleu", me2: "Vous êtes orange",
+    score: (m, o) => `<span class="me">Vous ${m}</span> – <span class="opp">${o} Adversaire</span>`,
+    secret: "Le code :", tryBtn: "OK  Essayer", tryArmed: "Touchez encore pour essayer",
+    legend: '<span class="good">●</span> bonne couleur, bonne place<br><span class="near">○</span> bonne couleur, mauvaise place',
+    keys: "<b>← →</b> choisir une case<br><b>↑ ↓</b> changer sa couleur<br><b>OK</b> essayer",
+    colours: ["Rouge", "Bleu", "Vert", "Jaune", "Violet", "Orange", "Turquoise"],
+  },
+  nl: {
+    title: "Geheime code", yourTurn: n => `Uw beurt — poging ${n} van ${MAX_EACH}`, oppTurn: "Uw tegenstander probeert…",
+    youWin: "U heeft de code gevonden! 🎉", youLose: "Uw tegenstander heeft de code gevonden", draw: "Niemand vond hem — dit is de code",
+    incomplete: "Vul eerst alle vakjes",
+    again: "Nog een keer", waitAgain: "Wachten op uw tegenstander…", oppAgain: "Uw tegenstander wil opnieuw spelen",
+    waitOpp: "Wachten op uw tegenstander…", connecting: "Verbinden…", lost: "Verbinding verbroken — wachten…",
+    oppLeft: "Uw tegenstander heeft het spel verlaten", me1: "U bent blauw", me2: "U bent oranje",
+    score: (m, o) => `<span class="me">U ${m}</span> – <span class="opp">${o} Tegenstander</span>`,
+    secret: "De code:", tryBtn: "OK  Proberen", tryArmed: "Tik nogmaals om te proberen",
+    legend: '<span class="good">●</span> goede kleur, goede plaats<br><span class="near">○</span> goede kleur, verkeerde plaats',
+    keys: "<b>← →</b> een vakje kiezen<br><b>↑ ↓</b> de kleur veranderen<br><b>OK</b> proberen",
+    colours: ["Rood", "Blauw", "Groen", "Geel", "Paars", "Oranje", "Turkoois"],
+  },
+}[LANG];
+
+// ── Sound effects only: NO text-to-speech in online games (they run in video calls) ─
+let audioCtx = null;
+function beep(freq, dur, vol = 0.3, delay = 0) {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.connect(g); g.connect(audioCtx.destination); o.frequency.value = freq;
+    const t = audioCtx.currentTime + delay;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.start(t); o.stop(t + dur);
+  } catch (_) {}
+}
+const unlockAudio = () => { if (audioCtx && audioCtx.state === "suspended") audioCtx.resume(); };
+const playTick = () => beep(620, 0.05, 0.14);
+const playBump = () => beep(160, 0.10, 0.18);
+
+// ── RULES (pure) ───────────────────────────────────────────────────────────
+// The single-player game's medium level: 4 spaces, 6 colours, no colour twice. 5 tries each, in turn.
+const SLOTS = 4, NCOL = 6, MAX_EACH = 5, MAX_TRIES = 2 * MAX_EACH;
+const COLOURS = [
+  { bg: "#e5395a", fg: "#fff",    sym: "♥" },
+  { bg: "#3b82f6", fg: "#fff",    sym: "●" },
+  { bg: "#22bb55", fg: "#fff",    sym: "▲" },
+  { bg: "#ffd23f", fg: "#3a2a00", sym: "★" },
+  { bg: "#a259e6", fg: "#fff",    sym: "◆" },
+  { bg: "#ff8a1f", fg: "#3a1a00", sym: "■" },
+].slice(0, NCOL);
+
+function scoreOf(guess, secret) {
+  let good = 0;
+  const restS = {}, restG = {};
+  guess.forEach((g, i) => {
+    if (g === secret[i]) good++;
+    else { restS[secret[i]] = (restS[secret[i]] || 0) + 1; restG[g] = (restG[g] || 0) + 1; }
+  });
+  let near = 0;
+  Object.keys(restG).forEach(c => { near += Math.min(restG[c], restS[c] || 0); });
+  return { good, near };
+}
+const isCode = (a, allowEmpty) => Array.isArray(a) && a.length === SLOTS
+  && a.every(c => Number.isInteger(c) && c >= (allowEmpty ? -1 : 0) && c < NCOL);
+
+// ── GAME STATE: the HOST owns it and publishes it whole ─────────────────────
+const EPOCH = Math.random().toString(36).slice(2, 10);
+function randomSecret() {
+  const pool = [...Array(NCOL).keys()], s = [];
+  for (let i = 0; i < SLOTS; i++) s.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  return s;
+}
+function newRound(starter, score) {
+  return { secret: randomSecret(), tries: [], turn: starter, starter, status: "playing", winner: 0, ply: 0,
+           score: score || { 1: 0, 2: 0 }, rematch: { 1: false, 2: false }, epoch: EPOCH, rev: 0 };
+}
+function validSnapshot(s) {                                    // never trust the wire
+  return !!s && isCode(s.secret) && Array.isArray(s.tries) && s.tries.length <= MAX_TRIES
+    && s.tries.every(t => t && (t.by === 1 || t.by === 2) && isCode(t.guess)
+                         && Number.isInteger(t.good) && Number.isInteger(t.near))
+    && (s.turn === 1 || s.turn === 2) && (s.starter === 1 || s.starter === 2)
+    && ["playing", "won", "draw"].includes(s.status) && [0, 1, 2].includes(s.winner)
+    && s.ply === s.tries.length && !!s.score && Number.isInteger(s.score[1]) && Number.isInteger(s.score[2])
+    && !!s.rematch && Number.isInteger(s.rev);
+}
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+let S = null;                 // the state (host: authoritative, guest: last snapshot)
+let sess = null;
+let me = 1;                   // 1 = host/TV, 2 = guest/phone
+let cur = Array(SLOTS).fill(-1);   // my try being made (not shared until I try it)
+let cursor = 0;
+let oppCur = null, oppCursor = 0;  // the opponent's try being made, live (their "focus")
+let linked = false, everLinked = false, peerLeft = false;
+let pending = false, pendingRev = null, pendingToken = 0;
+let armed = false;            // touch: the first tap on "Try" arms it, the second tries
+let flash = null, flashTimer = null;
+const TOUCH = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+let lastFocusSent = 0, focusTimer = null;
+
+// ── DOM ────────────────────────────────────────────────────────────────────
+const $ = (id) => document.getElementById(id);
+$("title").textContent = T.title;
+$("legend").innerHTML = T.legend;
+$("legend-keys").innerHTML = T.keys;
+
+const myTurn = () => !!S && linked && !peerLeft && S.status === "playing" && S.turn === me;
+const canPlay = () => myTurn() && !pending;
+const triesBy = (p) => S ? S.tries.filter(t => t.by === p).length : 0;
+
+function pegEl(c, extra = "") {
+  const d = document.createElement("div");
+  d.className = "peg " + extra;
+  if (c >= 0) { d.style.background = COLOURS[c].bg; d.style.color = COLOURS[c].fg; d.textContent = COLOURS[c].sym; d.title = T.colours[c]; }
+  else d.classList.add("empty");
+  return d;
+}
+function setStatus(text, cls) { $("status").textContent = text; $("status").className = cls; }
+
+function render() {
+  const board = $("board");
+  board.innerHTML = "";
+  const tries = S ? S.tries : [];
+  const playing = !!S && S.status === "playing";
+  for (let r = 0; r < MAX_TRIES; r++) {
+    const row = document.createElement("div");
+    row.className = "row";
+    const n = document.createElement("span"); n.className = "n"; n.textContent = String(r + 1);
+    row.appendChild(n);
+    const fb = document.createElement("div"); fb.className = "fb";
+    if (r < tries.length) {
+      row.classList.add("by" + tries[r].by);
+      tries[r].guess.forEach(c => row.appendChild(pegEl(c)));
+      const { good, near } = tries[r];
+      fb.innerHTML = good === 0 && near === 0 ? '<span class="none">—</span>'
+        : `<span class="good">● ${good}</span><span class="near">○ ${near}</span>`;
+    } else if (r === tries.length && playing) {
+      const mine = S.turn === me;
+      row.classList.add("current", mine ? "mine" : "theirs", "by" + S.turn);
+      const shown = mine ? cur : (oppCur || Array(SLOTS).fill(-1));
+      const at = mine ? cursor : oppCursor;
+      shown.forEach((c, i) => {
+        const p = pegEl(c, (mine ? canPlay() : (oppCur && linked)) && i === at ? "cursor" : "");
+        if (mine) p.addEventListener("click", () => { if (canPlay()) { cursor = i; armed = false; playTick(); render(); sendFocus(); } });
+        row.appendChild(p);
+      });
+    } else {
+      row.classList.add("future");
+      for (let i = 0; i < SLOTS; i++) row.appendChild(pegEl(-1));
+    }
+    row.appendChild(fb);
+    board.appendChild(row);
+  }
+  // the palette: the colour in my space under the cursor marked; a tap puts it there
+  const pal = $("palette");
+  pal.innerHTML = "";
+  COLOURS.forEach((col, i) => {
+    const it = document.createElement("div");
+    it.className = "item" + (canPlay() && cur[cursor] === i ? " on" : "");
+    it.appendChild(pegEl(i));
+    const t = document.createElement("span"); t.textContent = T.colours[i];
+    it.appendChild(t);
+    it.addEventListener("click", () => { if (canPlay()) { cur[cursor] = i; armed = false; playTick(); render(); sendFocus(); } });
+    pal.appendChild(it);
+  });
+  // the secret: hidden until the round is over
+  const sec = $("secret-row");
+  sec.innerHTML = "";
+  const lab = document.createElement("span"); lab.className = "label"; lab.textContent = T.secret;
+  sec.appendChild(lab);
+  for (let i = 0; i < SLOTS; i++) {
+    if (S && !playing) sec.appendChild(pegEl(S.secret[i]));
+    else { const p = pegEl(-1, "masked"); p.classList.remove("empty"); p.textContent = "?"; sec.appendChild(p); }
+  }
+  $("players").innerHTML = (me === 1 ? T.me1 : T.me2) + "<br>" + (S ? T.score(S.score[me], S.score[3 - me]) : "");
+  const tb = $("try-btn");
+  tb.classList.toggle("hidden", !!S && !playing);
+  tb.disabled = !canPlay() || cur.includes(-1);
+  tb.textContent = armed ? T.tryArmed : T.tryBtn;
+  tb.classList.toggle("armed", armed);
+
+  let again = false, againText = T.again, againOff = false;
+  if (peerLeft)        setStatus(T.oppLeft, "lose");
+  else if (!linked)    setStatus(everLinked ? T.lost : (me === 1 ? T.waitOpp : T.connecting), "waiting");
+  else if (!S)         setStatus(T.connecting, "waiting");
+  else if (flash)      setStatus(flash, "lose");
+  else if (playing)    S.turn === me ? setStatus(T.yourTurn(triesBy(me) + 1), "your-turn") : setStatus(T.oppTurn, "waiting");
+  else {
+    if (S.status === "draw") setStatus(T.draw, "idle");
+    else setStatus(S.winner === me ? T.youWin : T.youLose, S.winner === me ? "win" : "lose");
+    again = true;
+    if (S.rematch[me]) { againText = T.waitAgain; againOff = true; }
+    else if (S.rematch[3 - me]) againText = T.again + " — " + T.oppAgain;
+  }
+  $("again").classList.toggle("hidden", !again || peerLeft);
+  $("again").textContent = againText;
+  $("again").disabled = againOff;
+}
+
+function showFlash(text) {
+  flash = text; render();
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => { flash = null; render(); }, 1800);
+}
+
+// ── Live selection: the opponent sees the try being made BEFORE it is tried ─
+function sendFocus(force) {
+  if (!myTurn() || !sess) return;
+  clearTimeout(focusTimer);
+  const wait = force ? 0 : 60 - (Date.now() - lastFocusSent);          // ≤ ~15 messages/s
+  if (wait > 0) { focusTimer = setTimeout(() => sendFocus(true), wait); return; }
+  lastFocusSent = Date.now();
+  sess.send("focus", { cur: cur.slice(), cursor, ply: S.ply });
+}
+
+// ── State changes: BOTH sides go through adopt() ────────────────────────────
+function adopt(next) {
+  const prev = S;
+  S = next;
+  if (pending && !(prev && prev.epoch === next.epoch && next.rev <= pendingRev)) pending = false;
+  armed = false;
+  const newRoundStarted = !prev || prev.epoch !== next.epoch || (prev.status !== "playing" && next.status === "playing")
+    || next.tries.length < (prev ? prev.tries.length : 0);
+  if (newRoundStarted) { cur = Array(SLOTS).fill(-1); cursor = 0; oppCur = null; }
+  else if (prev && next.tries.length > prev.tries.length) {
+    // a try was made: my next one starts from the last try on the board (change only what needs changing)
+    cur = next.tries[next.tries.length - 1].guess.slice(); cursor = 0; oppCur = null;
+  }
+  render();
+  setTimeout(() => {                         // sounds AFTER drawing / publishing
+    if (prev && next.tries.length > prev.tries.length && next.status === "playing") {
+      const t = next.tries[next.tries.length - 1]; beep(440 + t.good * 90, 0.16);
+    }
+    if (next.status !== "playing" && (!prev || prev.status === "playing")) {
+      if (next.status === "won" && next.winner === me) [[523,0],[659,.13],[784,.26],[1046,.40]].forEach(([f,d]) => beep(f, .28, .4, d));
+      else [[392,0],[330,.18],[262,.36]].forEach(([f,d]) => beep(f, .3, .3, d));
+    }
+  }, 0);
+  if (myTurn()) sendFocus(true);
+}
+
+// ── HOST: applies the rules (publish first, ply guard, resync) ──────────────
+function hostCommit(next) {
+  next.epoch = EPOCH;
+  next.rev = (S && S.rev || 0) + 1;
+  sess.publishSnapshot(next);                  // FIRST: nothing local may delay the guest
+  adopt(next);
+}
+function hostResync() { if (!S) return; S.rev = (S.rev || 0) + 1; sess.publishSnapshot(S); }
+
+function hostTry(piece, guess, ply) {
+  if (!S || S.status !== "playing" || S.turn !== piece) return false;
+  if (!isCode(guess)) return false;
+  if (ply !== undefined && ply !== S.ply) return false;      // a stale / duplicate intent: refused
+  const next = clone(S);
+  const { good, near } = scoreOf(guess, S.secret);
+  next.tries.push({ by: piece, guess: guess.slice(), good, near });
+  next.ply = next.tries.length;
+  if (good === SLOTS) { next.status = "won"; next.winner = piece; next.score[piece] += 1; }
+  else if (next.tries.length >= MAX_TRIES) { next.status = "draw"; next.winner = 0; }
+  else next.turn = 3 - piece;
+  hostCommit(next);
+  return true;
+}
+function hostRematch(piece) {
+  if (!S || S.status === "playing") return;
+  const next = clone(S);
+  next.rematch[piece] = true;
+  hostCommit(next.rematch[1] && next.rematch[2] ? newRound(3 - S.starter, next.score) : next);
+}
+
+// ── Local input ────────────────────────────────────────────────────────────
+function moveCursor(d) {
+  if (!canPlay()) return;
+  const next = Math.max(0, Math.min(SLOTS - 1, cursor + d));
+  if (next === cursor) { playBump(); return; }
+  cursor = next; armed = false; playTick(); render(); sendFocus();
+}
+function changeColour(d) {
+  if (!canPlay()) return;
+  const c = cur[cursor];
+  cur[cursor] = c < 0 ? (d > 0 ? 0 : NCOL - 1) : (c + d + NCOL) % NCOL;
+  armed = false; playTick(); render(); sendFocus();
+}
+function tryIt() {
+  if (!canPlay()) return;
+  if (cur.includes(-1)) { playBump(); cursor = cur.indexOf(-1); showFlash(T.incomplete); sendFocus(); return; }
+  if (me === 1) { hostTry(1, cur.slice()); return; }
+  // guest: an INTENT naming the state it is based on (ply); the host decides
+  pending = true; pendingRev = S.rev; armed = false;
+  const token = ++pendingToken;
+  sess.send("move", { guess: cur.slice(), ply: S.ply });
+  setTimeout(() => {                            // safety net: no answer, ask again
+    if (pending && token === pendingToken) { pending = false; sess.send("sync"); render(); }
+  }, 4000);
+  render();
+}
+function requestRematch() {
+  if (!S || S.status === "playing" || peerLeft || !linked || S.rematch[me]) return;
+  me === 1 ? hostRematch(1) : sess.send("rematch");
+}
+$("again").addEventListener("click", () => { unlockAudio(); requestRematch(); });
+$("try-btn").addEventListener("click", () => {
+  unlockAudio();
+  if (TOUCH && !armed) { if (canPlay() && !cur.includes(-1)) { armed = true; render(); } else tryIt(); return; }
+  tryIt();
+});
+
+document.addEventListener("keydown", (e) => {
+  unlockAudio();
+  if (e.key === "Escape") { sess.leave(); return; }
+  if (S && S.status !== "playing") { if (!["Shift", "Control", "Alt", "Meta"].includes(e.key)) requestRematch(); return; }
+  switch (e.key) {
+    case "ArrowLeft":  e.preventDefault(); moveCursor(-1);   break;
+    case "ArrowRight": e.preventDefault(); moveCursor(+1);   break;
+    case "ArrowUp":    e.preventDefault(); changeColour(+1); break;
+    case "ArrowDown":  e.preventDefault(); changeColour(-1); break;
+    case "Enter":
+    case " ":          e.preventDefault(); tryIt(); break;
+  }
+});
+document.addEventListener("pointerdown", unlockAudio);
+
+// ── Gamepad (and Elda's IR remote, which EldaTV presents as a gamepad) ─────────
+// Every connected gamepad counts, not just slot 0 (see the single-player games).
+function eldaPad() {
+  const pads = [...(navigator.getGamepads?.() || [])].filter(p => p && p.connected);
+  if (pads.length <= 1) return pads[0] || null;
+  const n = Math.max(...pads.map(p => p.buttons.length));
+  return {
+    buttons: Array.from({ length: n }, (_, i) => ({ pressed: pads.some(p => p.buttons[i]?.pressed) })),
+    axes: [0, 1].map(a => pads.reduce((v, p) => Math.abs(p.axes[a] || 0) > Math.abs(v) ? p.axes[a] : v, 0)),
+  };
+}
+let gpPrev = [];
+function pollGamepad() {
+  const gp = eldaPad();
+  if (gp) {
+    const hit = (i) => gp.buttons[i]?.pressed && !gpPrev[i];
+    const L = hit(14) || (gp.axes[0] < -.5 && !gpPrev.axL), R = hit(15) || (gp.axes[0] > .5 && !gpPrev.axR);
+    const U = hit(12) || (gp.axes[1] < -.5 && !gpPrev.axU), D = hit(13) || (gp.axes[1] > .5 && !gpPrev.axD);
+    if (hit(1) || hit(9)) sess.leave();
+    else if (S && S.status !== "playing") { if (hit(0) || hit(2) || hit(3) || L || R || U || D) requestRematch(); }
+    else {
+      if (L) moveCursor(-1);
+      if (R) moveCursor(+1);
+      if (U) changeColour(+1);
+      if (D) changeColour(-1);
+      if (hit(0)) tryIt();
+    }
+    gpPrev = gp.buttons.map((b) => b.pressed);
+    gpPrev.axL = gp.axes[0] < -.5; gpPrev.axR = gp.axes[0] > .5;
+    gpPrev.axU = gp.axes[1] < -.5; gpPrev.axD = gp.axes[1] > .5;
+  }
+  requestAnimationFrame(pollGamepad);
+}
+requestAnimationFrame(pollGamepad);
+
+// ── The online session ─────────────────────────────────────────────────────
+sess = EldaOnline.connect({
+  getSnapshot: () => S,
+
+  onSnapshot: (snap) => {
+    if (!validSnapshot(snap)) return;
+    if (S && snap.epoch === S.epoch && snap.rev === S.rev) return;      // a repeat: nothing changed
+    if (S && snap.epoch === S.epoch && snap.rev < S.rev) return;        // an older one, late: never back in time
+    adopt(snap);
+  },
+
+  onMessage: (type, payload) => {
+    if (type === "focus") {                                             // the opponent's try being made
+      if (payload && isCode(payload.cur, true) && Number.isInteger(payload.cursor)
+          && payload.cursor >= 0 && payload.cursor < SLOTS && S && payload.ply === S.ply && S.turn === 3 - me) {
+        oppCur = payload.cur.slice(); oppCursor = payload.cursor; render();
+      }
+      return;
+    }
+    if (me !== 1) return;                                               // only the host applies rules
+    let ok = true;
+    if (type === "move")    ok = hostTry(2, payload && payload.guess, payload && payload.ply);
+    if (type === "rematch") hostRematch(2);
+    if (type === "sync" || !ok) hostResync();
+  },
+
+  onLink: (status) => {
+    linked = status === "up";
+    if (linked) everLinked = true; else oppCur = null;
+    render();
+    if (linked) sendFocus(true);
+  },
+  onPeerJoined: () => sendFocus(true),
+  onPeerLeft: () => { peerLeft = true; render(); },
+});
+
+me = sess.role === "host" ? 1 : 2;
+document.documentElement.style.setProperty("--me",  me === 1 ? "var(--p1)" : "var(--p2)");
+document.documentElement.style.setProperty("--opp", me === 1 ? "var(--p2)" : "var(--p1)");
+if (me === 1) S = newRound(1);
+render();
+
+// the test bench: the SHARED state, an impossible-state check, and one meaningful random input
+window.eldaDebugState = () => S;
+window.eldaDebugInvariant = (s) => {
+  if (!s || !Array.isArray(s.tries)) return null;
+  if (s.ply !== s.tries.length) return "ply " + s.ply + " != tries " + s.tries.length;
+  for (let i = 0; i < s.tries.length; i++) {
+    const t = s.tries[i];
+    const sc = scoreOf(t.guess, s.secret);
+    if (sc.good !== t.good || sc.near !== t.near) return "try " + (i + 1) + " scored wrong";
+    if (i > 0 && t.by === s.tries[i - 1].by) return "two tries in a row by player " + t.by;
+    if (t.good === SLOTS && i !== s.tries.length - 1) return "a try after the code was found";
+  }
+  if (s.status === "won" && (!s.tries.length || s.tries[s.tries.length - 1].good !== SLOTS)) return "won without finding";
+  return null;
+};
+window.eldaDebugRandomInput = () => {
+  if (S && S.status !== "playing") { requestRematch(); return; }
+  if (!canPlay()) return;
+  if (Math.random() < 0.6) { cur = cur.map(() => Math.floor(Math.random() * NCOL)); render(); sendFocus(); }
+  tryIt();
+};
+</script>
+</body>
+</html>

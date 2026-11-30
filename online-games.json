@@ -85,6 +85,23 @@
       "path": "online/simon-duel/index.html",
       "players": 2,
       "sdk": 1
+    },
+    {
+      "id": "code",
+      "label": {
+        "en": "Secret Code",
+        "fr": "Code secret",
+        "nl": "Geheime code"
+      },
+      "description": {
+        "en": "Race the person at the TV to crack the same hidden code: you try in turn and see each other's tries",
+        "fr": "Faites la course avec la personne devant la TV pour trouver le même code caché : chacun son tour, et vous voyez les essais de l'autre",
+        "nl": "Race tegen de persoon voor de TV om dezelfde verborgen code te kraken: om beurten, en u ziet elkaars pogingen"
+      },
+      "thumbnail": "code/thumbnail.svg",
+      "path": "online/code/index.html",
+      "players": 2,
+      "sdk": 1
     }
   ]
 }
