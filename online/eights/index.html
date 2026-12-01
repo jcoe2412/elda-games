@@ -104,14 +104,19 @@
   #handrow .nav { display: none; }
   #pilebox { display: flex; flex-direction: column; align-items: center; gap: .25rem; }
   #pile-label { display: none; font-size: 1rem; font-weight: 800; color: #d8f0e2; min-height: 1.2rem; }
-  html.touch #handrow .nav { display: flex; align-items: center; justify-content: center; flex: none; align-self: center;
-    width: 44px; height: 64px; border-radius: 12px; border: 2px solid #d8f0e2; background: rgba(0, 0, 0, .25);
+  /* the ◀ ▶ under the row, so they take no width from the cards */
+  html.touch #handrow { flex-wrap: wrap; }
+  html.touch #handrow .nav { display: flex; align-items: center; justify-content: center; flex: none; order: 1;
+    width: 72px; height: 44px; margin: 0 .6rem; border-radius: 12px; border: 2px solid #d8f0e2; background: rgba(0, 0, 0, .25);
     color: #fff; font-size: 1.3rem; cursor: pointer; }
   html.touch #handrow .nav:disabled { opacity: .3; cursor: default; }
-  html.touch #hand { flex: 1 1 auto; min-width: 0; justify-content: flex-start; overflow-x: auto; overflow-y: hidden;
-    scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; gap: 8px; padding: 18px 6px 8px; scrollbar-width: none; }
+  html.touch #hand { flex: 1 1 100%; order: 0; min-width: 0; justify-content: flex-start; overflow-x: auto; overflow-y: hidden;
+    scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; padding: 18px 10px 8px; scrollbar-width: none; }
   html.touch #hand::-webkit-scrollbar { display: none; }
-  html.touch #hand .card { margin-left: 0; scroll-snap-align: center; }
+  /* a fan: each card a third under the next, its corner (value and symbol) always in sight; the one chosen on top */
+  html.touch #hand .card { margin-left: calc(var(--cw) * -.36); scroll-snap-align: start; }
+  html.touch #hand .card:first-child { margin-left: 0; }
+  html.touch #hand .card.sel { z-index: 3; }
   html.touch #hand .slot { display: none; }
   html.touch #pile-label { display: block; }
   html.touch #pile { cursor: pointer; }
