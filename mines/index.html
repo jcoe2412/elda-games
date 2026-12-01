@@ -54,11 +54,11 @@
   .n5 { color: #fb923c; } .n6 { color: #2dd4bf; } .n7 { color: #f1f1ff; } .n8 { color: #9ca3af; }
 
   /* The bubble on the square: open it, or plant / remove a flag */
-  #bubble { position: absolute; z-index: 5; display: none; gap: .5rem; padding: .45rem; border-radius: 14px;
+  #bubble { position: absolute; z-index: 5; display: none; gap: .4rem; padding: .4rem; border-radius: 14px;
             background: #1e1e40; border: 3px solid #6c63ff; box-shadow: 0 8px 24px rgba(0, 0, 0, .6); }
   #bubble.on { display: flex; }
-  #bubble .b { font: inherit; font-size: 1.35rem; font-weight: 800; color: var(--text); white-space: nowrap; cursor: pointer;
-               padding: .45rem .9rem; border-radius: 10px; background: #26264e; border: 3px solid #333366; }
+  #bubble .b { font: inherit; font-size: 1.28rem; font-weight: 800; color: var(--text); white-space: nowrap; cursor: pointer;
+               padding: .42rem .7rem; border-radius: 10px; background: #26264e; border: 3px solid #333366; }
   #bubble .b.sel { border-color: #ffd23f; background: #3a3478; box-shadow: 0 0 0 3px rgba(255, 210, 63, .4); }
 
   #side { display: flex; flex-direction: column; gap: .8rem; padding-top: .3rem; min-width: 14rem; }
@@ -92,25 +92,25 @@ const LANG = (() => {
 })();
 const T = {
   en: {
-    title: "Minesweeper", yourTurn: "Open every square without a mine", open: "⛏ Open", flag: "🚩 Flag", unflag: "🚩 Remove flag",
+    title: "Minesweeper", yourTurn: "Open every square without a mine", open: "⛏ Open", flag: "🚩 Flag", unflag: "🚩 Remove", cancel: "✕ Cancel",
     flagged: "Remove the flag first", boom: "Boom! That was a mine", youWin: t => `Well done! Field cleared in ${t} 🎉`,
     pressAgain: "Press any key for a new field",
     rules: "A number tells how many <b>mines</b> touch that square (also diagonally).",
-    keys: "<b>← → ↑ ↓</b> move<br><b>OK</b> then <b>⛏ Open</b> or <b>🚩 Flag</b><br><b>Back</b> closes the bubble",
+    keys: "<b>← → ↑ ↓</b> move<br><b>OK</b> then <b>⛏ Open</b>, <b>🚩 Flag</b><br>or <b>✕ Cancel</b>",
   },
   fr: {
-    title: "Démineur", yourTurn: "Ouvrez toutes les cases sans mine", open: "⛏ Ouvrir", flag: "🚩 Drapeau", unflag: "🚩 Retirer le drapeau",
+    title: "Démineur", yourTurn: "Ouvrez toutes les cases sans mine", open: "⛏ Ouvrir", flag: "🚩 Drapeau", unflag: "🚩 Retirer", cancel: "✕ Annuler",
     flagged: "Retirez d'abord le drapeau", boom: "Boum ! C'était une mine", youWin: t => `Bravo ! Champ déminé en ${t} 🎉`,
     pressAgain: "Appuyez sur une touche pour un nouveau champ",
     rules: "Un chiffre indique combien de <b>mines</b> touchent cette case (aussi en diagonale).",
-    keys: "<b>← → ↑ ↓</b> se déplacer<br><b>OK</b> puis <b>⛏ Ouvrir</b> ou <b>🚩 Drapeau</b><br><b>Retour</b> ferme la bulle",
+    keys: "<b>← → ↑ ↓</b> se déplacer<br><b>OK</b> puis <b>⛏ Ouvrir</b>, <b>🚩 Drapeau</b><br>ou <b>✕ Annuler</b>",
   },
   nl: {
-    title: "Mijnenveger", yourTurn: "Open alle vakjes zonder mijn", open: "⛏ Openen", flag: "🚩 Vlag", unflag: "🚩 Vlag weghalen",
+    title: "Mijnenveger", yourTurn: "Open alle vakjes zonder mijn", open: "⛏ Openen", flag: "🚩 Vlag", unflag: "🚩 Weghalen", cancel: "✕ Annuleren",
     flagged: "Haal eerst de vlag weg", boom: "Boem! Dat was een mijn", youWin: t => `Goed gedaan! Veld vrijgemaakt in ${t} 🎉`,
     pressAgain: "Druk een toets in voor een nieuw veld",
     rules: "Een cijfer zegt hoeveel <b>mijnen</b> dat vakje raken (ook schuin).",
-    keys: "<b>← → ↑ ↓</b> bewegen<br><b>OK</b> dan <b>⛏ Openen</b> of <b>🚩 Vlag</b><br><b>Terug</b> sluit de ballon",
+    keys: "<b>← → ↑ ↓</b> bewegen<br><b>OK</b> dan <b>⛏ Openen</b>, <b>🚩 Vlag</b><br>of <b>✕ Annuleren</b>",
   },
 }[LANG];
 
@@ -213,7 +213,7 @@ const NEAR = Array.from({ length: N * N }, (_, i) => {
 // ── State ──────────────────────────────────────────────────────────────────
 let mine = [], count = [], open = [], flag = [];
 let laid = false;                                // the mines are laid at the first opening (never under it)
-let cursor = 0, bubble = false, choice = 0;      // the bubble: 0 open, 1 flag
+let cursor = 0, bubble = false, choice = 0;      // the bubble: 0 open, 1 flag, 2 cancel
 let phase = "play", boomAt = -1;                 // play | won | lost
 let started = 0, clockTimer = null, flashTimer = null;
 
@@ -276,7 +276,7 @@ function render() {
   bubbleEl.classList.toggle("on", bubble && phase === "play");
   if (bubble && phase === "play") {
     bubbleEl.innerHTML = "";
-    [T.open, flag[cursor] ? T.unflag : T.flag].forEach((label, k) => {
+    [T.open, flag[cursor] ? T.unflag : T.flag, T.cancel].forEach((label, k) => {
       const b = document.createElement("button");
       b.className = "b" + (k === choice ? " sel" : "");
       b.textContent = label; b.tabIndex = -1;
@@ -297,9 +297,10 @@ function render() {
 // ── Play ───────────────────────────────────────────────────────────────────
 function move(dr, dc) {
   if (phase !== "play") return;
-  if (bubble) {                                    // in the bubble: ← → (or ↑ ↓) between its two choices
-    const next = (dc || dr) < 0 ? 0 : 1;
-    if (next !== choice) { choice = next; playTick(); render(); }
+  if (bubble) {                                    // in the bubble: ← → (or ↑ ↓) between its three choices
+    const next = Math.max(0, Math.min(2, choice + (dc || dr)));
+    if (next === choice) { playBump(); return; }
+    choice = next; playTick(); render();
     return;
   }
   const r = Math.max(0, Math.min(N - 1, Math.floor(cursor / N) + dr)), c = Math.max(0, Math.min(N - 1, cursor % N + dc));
@@ -312,6 +313,7 @@ function ok() {
     if (open[cursor]) { playBump(); return; }
     bubble = true; choice = flag[cursor] ? 1 : 0; playTick(); render(); return;
   }
+  if (choice === 2) { closeBubble(); return; }    // Cancel: nothing done
   bubble = false;
   if (choice === 1) toggleFlag(); else openHere();
 }

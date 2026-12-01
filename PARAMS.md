@@ -212,9 +212,9 @@ score is kept.
 "Démineur" (fr) / "Mijnenveger" (nl). Open every square without a mine; a number tells how many mines
 touch that square (also diagonally), a 0 opens its neighbours by itself. The mines are laid at the
 first opening, never under it nor next to it, so the first move always opens an area. With the
-remote: ← → ↑ ↓ move, OK opens a bubble on the square — ⛏ Open (pre-selected) or 🚩 Flag /
-Remove flag — and OK again confirms: two presses, so a slip can't set off a mine. Back closes the
-bubble. Flags are only an aid (the field is cleared when every safe square is open); a flagged
+remote: ← → ↑ ↓ move, OK opens a bubble on the square — ⛏ Open (pre-selected), 🚩 Flag / Remove,
+or ✕ Cancel — and OK again confirms: two presses, so a slip can't set off a mine. Back also closes
+the bubble. Flags are only an aid (the field is cleared when every safe square is open); a flagged
 square can't be opened until its flag is removed. A pad's X button and the keyboard's F plant a
 flag directly. A boom shows every mine, the one hit in red, and crosses out wrong flags.
 
