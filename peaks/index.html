@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Tri-Peaks</title>
+<style>
+  :root {
+    --bg:      #0e0e1c;
+    --felt:    #0f4a33;
+    --felt2:   #0b3a28;
+    --green:   #22bb33;
+    --red:     #dd2200;
+    --dim:     #555;
+    --text:    #e0e0e0;
+    --cw:      min(6.6vw, 11vh);        /* a card's width */
+    --ch:      calc(var(--cw) * 1.4);
+    --u:       calc(var(--cw) * .53);   /* half a card (and a little gap) across */
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; background: var(--bg); color: var(--text);
+    font-family: 'Segoe UI', Arial, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; user-select: none;
+  }
+  #game { display: flex; flex-direction: column; align-items: center; gap: .4rem; padding: .3rem; }
+  h1 { font-size: 2.1rem; font-weight: 900; letter-spacing: .06em; }
+  #status { font-size: 1.8rem; font-weight: 700; min-height: 2.3rem; text-align: center; transition: color .25s; }
+  #status.your-turn { color: #4488ff; }
+  #status.chain     { color: #ffd23f; }
+  #status.bad       { color: var(--red); }
+  #status.win       { color: var(--green); }
+  #status.lose      { color: #ff9a2e; }
+  #status.idle      { color: var(--dim); }
+
+  #table { display: flex; flex-direction: column; align-items: center; gap: 1rem; padding: .8rem 1.2rem 1rem;
+           background: radial-gradient(ellipse at center, var(--felt) 0, var(--felt2) 75%); border-radius: 22px; border: 3px solid #1d5f44; }
+  /* the three peaks: 4 rows, each card half a card lower than those it lies under */
+  #peaks { position: relative; width: calc(var(--u) * 19 + var(--cw)); height: calc(var(--ch) * .5 * 3 + var(--ch)); }
+  #peaks .card { position: absolute; width: var(--cw); height: var(--ch); transition: transform .12s, opacity .25s; }
+  #peaks .card.gone { visibility: hidden; }
+  #peaks .card.can { box-shadow: 0 0 0 5px #4ade80, 0 0 14px 4px rgba(74, 222, 128, .55); }
+  .card.sel { outline: 5px solid #ffd23f; outline-offset: 2px; z-index: 50 !important; transform: translateY(-6px);
+              box-shadow: 0 0 0 3px rgba(255, 210, 63, .45), 0 0 18px 6px rgba(255, 210, 63, .5) !important; }
+
+  .card { border-radius: 9px; background: #fdfdf8; color: #1a1a1a; box-shadow: 0 3px 8px rgba(0, 0, 0, .45); font-weight: 800; }
+  .card.red { color: #d22b2b; }
+  .card .tl { position: absolute; left: 7%; top: 4%; text-align: center; line-height: .95; font-size: calc(var(--ch) * .19); }
+  .card .tl i { display: block; font-style: normal; font-size: .85em; }
+  .card .mid { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding-top: 22%; font-size: calc(var(--ch) * .36); }
+  .card.back { background: repeating-linear-gradient(45deg, #2b3a8c 0 6px, #34479e 6px 12px); border: 3px solid #fdfdf8; }
+  .card.back::after { content: ""; position: absolute; inset: 12%; border: 2px solid rgba(255, 255, 255, .35); border-radius: 5px; }
+
+  /* under the peaks: the stock, the card on the table, the chain */
+  #bottom { display: flex; align-items: center; gap: 2.2rem; }
+  #stock, #waste { position: relative; width: calc(var(--cw) * 1.15); height: calc(var(--ch) * 1.15); }
+  #stock .card, #waste .card { position: absolute; inset: 0; }
+  #stock-count { position: absolute; bottom: -1.7rem; left: 0; right: 0; text-align: center; font-size: 1.1rem; font-weight: 800; color: #d8f0e2; }
+  #stock.empty .card { opacity: .25; }
+  #chain { min-width: 9rem; text-align: center; color: #d8f0e2; }
+  #chain b { display: block; font-size: 2.6rem; line-height: 1; color: #ffd23f; }
+  #chain span { font-size: 1.05rem; font-weight: 700; }
+  #meta { display: flex; gap: 1.5rem; color: #9a9ac0; font-size: 1.05rem; margin-top: .5rem; }
+  #meta b { color: var(--text); }
+</style>
+</head>
+<body>
+<div id="game">
+  <h1 id="title-el"></h1>
+  <div id="status" class="idle"></div>
+  <div id="table">
+    <div id="peaks"></div>
+    <div id="bottom">
+      <div id="stock"><div id="stock-count"></div></div>
+      <div id="waste"></div>
+      <div id="chain"></div>
+    </div>
+  </div>
+  <div id="meta"><span id="left"></span><span id="best"></span><span id="keys"></span></div>
+</div>
+
+<script>
+// ── i18n ──────────────────────────────────────────────────────────────────
+const PARAMS = new URLSearchParams(location.search);
+const LANG = (() => {
+  const l = (PARAMS.get("lang") || "en").split(/[-_]/)[0].toLowerCase();
+  return ["fr", "nl"].includes(l) ? l : "en";
+})();
+const T = {
+  en: {
+    title: "Tri-Peaks", yourTurn: "Take a card one higher or one lower", nope: "That card is not one higher or one lower",
+    covered: "That card is still covered", drawn: "A new card from the stock", chainNow: n => `A run of ${n}!`,
+    stuck: n => `No more moves — ${n} of 28 cards cleared`, youWin: "Well done! The three peaks are cleared! 🎉",
+    pressAgain: "Press any key for a new game", chain: "run", left: n => `${n} cards left in the peaks`,
+    best: n => `Best run: <b>${n}</b>`, keys: "← → choose · OK take · ↓ new card", stockLabel: n => `${n}`,
+    ranks: { 1: "A", 11: "J", 12: "Q", 13: "K" },
+  },
+  fr: {
+    title: "Trois sommets", yourTurn: "Prenez une carte d'une de plus ou d'une de moins", nope: "Cette carte n'est pas d'une de plus ou d'une de moins",
+    covered: "Cette carte est encore couverte", drawn: "Une nouvelle carte de la pioche", chainNow: n => `Une série de ${n} !`,
+    stuck: n => `Plus de coups possibles — ${n} cartes sur 28 dégagées`, youWin: "Bravo ! Les trois sommets sont dégagés ! 🎉",
+    pressAgain: "Appuyez sur une touche pour une nouvelle partie", chain: "série", left: n => `Encore ${n} cartes sur les sommets`,
+    best: n => `Meilleure série : <b>${n}</b>`, keys: "← → choisir · OK prendre · ↓ nouvelle carte", stockLabel: n => `${n}`,
+    ranks: { 1: "A", 11: "V", 12: "D", 13: "R" },
+  },
+  nl: {
+    title: "Drie toppen", yourTurn: "Neem een kaart één hoger of één lager", nope: "Die kaart is niet één hoger of één lager",
+    covered: "Die kaart ligt nog onder andere", drawn: "Een nieuwe kaart van de stapel", chainNow: n => `Een reeks van ${n}!`,
+    stuck: n => `Geen zetten meer — ${n} van de 28 kaarten weg`, youWin: "Goed gedaan! De drie toppen zijn vrij! 🎉",
+    pressAgain: "Druk een toets in voor een nieuw spel", chain: "reeks", left: n => `Nog ${n} kaarten op de toppen`,
+    best: n => `Beste reeks: <b>${n}</b>`, keys: "← → kiezen · OK nemen · ↓ nieuwe kaart", stockLabel: n => `${n}`,
+    ranks: { 1: "A", 11: "B", 12: "V", 13: "H" },
+  },
+}[LANG];
+const SYM = { S: "♠", H: "♥", D: "♦", C: "♣" };
+const RED = s => s === "H" || s === "D";
+
+// ── Text-to-speech ────────────────────────────────────────────────────────
+const VOICE = PARAMS.get("voice") !== "0";
+const SPEECH_LANG = { en: "en-US", fr: "fr-FR", nl: "nl-NL" }[LANG];
+const TV = {
+  en: { start: "Take any uncovered card that is one higher or one lower than the card on the table. A king and an ace follow each other. When you are stuck, press down for a new card.",
+        youWin: "Well done! The three peaks are cleared!", stuck: "No more moves.", pressAgain: "Press any key for a new game." },
+  fr: { start: "Prenez une carte découverte d'une de plus ou d'une de moins que la carte sur la table. Le roi et l'as se suivent. Quand vous êtes bloqué, appuyez sur bas pour une nouvelle carte.",
+        youWin: "Bravo ! Les trois sommets sont dégagés !", stuck: "Plus de coups possibles.", pressAgain: "Appuyez sur une touche pour une nouvelle partie." },
+  nl: { start: "Neem een open kaart die één hoger of één lager is dan de kaart op tafel. Heer en aas volgen elkaar op. Zit u vast, druk dan op omlaag voor een nieuwe kaart.",
+        youWin: "Goed gedaan! De drie toppen zijn vrij!", stuck: "Geen zetten meer.", pressAgain: "Druk een toets in voor een nieuw spel." },
+}[LANG];
+let _voice = null, _ttsReady = false;
+function _pickVoice() {
+  const vv = window.speechSynthesis.getVoices();
+  _voice = vv.find(v => v.lang === SPEECH_LANG && v.localService) || vv.find(v => v.lang.startsWith(LANG) && v.localService)
+        || vv.find(v => v.lang === SPEECH_LANG) || vv.find(v => v.lang.startsWith(LANG)) || null;
+}
+function ensureTTS() {
+  if (!VOICE || _ttsReady || !window.speechSynthesis) return;
+  _ttsReady = true;
+  if (window.speechSynthesis.getVoices().length) _pickVoice();
+  else window.speechSynthesis.addEventListener('voiceschanged', _pickVoice, { once: true });
+}
+// Inside EldaTV the TV speaks for the game: "elda_hello" → "elda_host" {speech}; "elda_speak" → "elda_spoken".
+const EldaHostSpeech = (() => {
+  let available = false, seq = 0;
+  const pending = new Map();
+  const settleAll = () => { pending.forEach(r => r()); pending.clear(); };
+  window.addEventListener("message", (e) => {
+    if (e.source !== window.parent || window.parent === window) return;
+    const d = e.data || {};
+    if (d.type === "elda_host" && d.speech) available = true;
+    else if (d.type === "elda_spoken" && pending.has(d.id)) { pending.get(d.id)(); pending.delete(d.id); }
+  });
+  if (window.parent !== window) window.parent.postMessage({ type: "elda_hello" }, "*");
+  function speak(text) {
+    settleAll();
+    const id = ++seq;
+    return new Promise(resolve => {
+      pending.set(id, resolve);
+      window.parent.postMessage({ type: "elda_speak", id, text }, "*");
+      setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve(); } }, 10000);
+    });
+  }
+  return { get available() { return available; }, speak };
+})();
+function speak(text) {
+  if (VOICE && EldaHostSpeech.available) return EldaHostSpeech.speak(text);
+  if (!VOICE || !window.speechSynthesis) return Promise.resolve();
+  window.speechSynthesis.cancel();
+  return new Promise(resolve => {
+    const u = new SpeechSynthesisUtterance(text);
+    if (_voice) u.voice = _voice;
+    u.lang = SPEECH_LANG; u.rate = 1.05; u.volume = 1.0;
+    u.onend = resolve; u.onerror = resolve;
+    window.speechSynthesis.speak(u);
+  });
+}
+
+// ── Audio ──────────────────────────────────────────────────────────────────
+let audioCtx = null;
+function getCtx() { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); return audioCtx; }
+function unlockAudio() { if (audioCtx?.state === "suspended") audioCtx.resume(); }
+function beep(freq, type, duration, volume = 0.35, startDelay = 0) {
+  try {
+    const ctx = getCtx(), osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = type; osc.frequency.value = freq;
+    const t = ctx.currentTime + startDelay;
+    gain.gain.setValueAtTime(volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    osc.start(t); osc.stop(t + duration);
+  } catch (_) {}
+}
+const playTick = () => beep(620, "sine", 0.04, 0.10);
+const playBump = () => beep(160, "sine", 0.10, 0.18);
+const playTake = n => beep(Math.min(1400, 520 + n * 60), "triangle", 0.09, 0.22);     // higher as the run grows
+const playDraw = () => beep(380, "triangle", 0.08, 0.15);
+const playWin  = () => [[523,0],[659,.13],[784,.26],[1046,.40]].forEach(([f,d]) => beep(f,"sine",.28,.4,d));
+const playLose = () => [[392,0],[330,.18],[262,.36]].forEach(([f,d]) => beep(f,"sine",.3,.3,d));
+
+// ── The layout of the peaks ────────────────────────────────────────────────
+// 28 cards in 4 rows: 3 peak tops, 6, 9, and the 10 at the bottom (face up). x in half-card units, y in rows.
+// covers[i]: the two cards lying on card i (a card is free — and face up — once both are gone)
+const SLOTS = [];
+for (let p = 0; p < 3; p++) SLOTS.push({ row: 0, x: p * 6 + 3 });
+for (let p = 0; p < 3; p++) for (let k = 0; k < 2; k++) SLOTS.push({ row: 1, x: p * 6 + k * 2 + 2 });
+for (let i = 0; i < 9; i++) SLOTS.push({ row: 2, x: i * 2 + 1 });
+for (let j = 0; j < 10; j++) SLOTS.push({ row: 3, x: j * 2 });
+const R0 = 0, R1 = 3, R2 = 9, R3 = 18;
+const COVERS = SLOTS.map((s, i) => {
+  if (s.row === 0) return [R1 + 2 * i, R1 + 2 * i + 1];
+  if (s.row === 1) { const k = i - R1, p = Math.floor(k / 2), q = k % 2; return [R2 + p * 3 + q, R2 + p * 3 + q + 1]; }
+  if (s.row === 2) { const k = i - R2; return [R3 + k, R3 + k + 1]; }
+  return [];
+});
+
+// ── Rules ──────────────────────────────────────────────────────────────────
+// ?hints=0 — no highlight on the cards that can be taken (by default they are outlined in green)
+const HINTS = PARAMS.get("hints") !== "0";
+const SUITS = ["S", "H", "D", "C"];
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const near = (a, b) => { const d = Math.abs(a - b); return d === 1 || d === 12; };   // one higher or lower; K and A follow
+
+// ── State ──────────────────────────────────────────────────────────────────
+let peaks = [], gone = [], stock = [], waste = [];
+let sel = 0, run = 0, best = 0, phase = "play", flashTimer = null;
+const free = i => !gone[i] && COVERS[i].every(j => gone[j]);
+const topCard = () => waste[waste.length - 1];
+const canTake = i => free(i) && near(peaks[i].r, topCard().r);
+// the cards ← → go through: the free ones, left to right; then the stock (index FREE.length)
+const freeList = () => peaks.map((_, i) => i).filter(free).sort((a, b) => SLOTS[a].x - SLOTS[b].x || SLOTS[b].row - SLOTS[a].row);
+const anyMove = () => peaks.some((_, i) => canTake(i)) || stock.length > 0;
+
+// ── Drawing ────────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const statusEl = $("status");
+$("title-el").textContent = T.title;
+$("keys").textContent = T.keys;
+const rankText = r => T.ranks[r] || String(r);
+function cardEl(c) {
+  const d = document.createElement("div");
+  d.className = "card" + (RED(c.s) ? " red" : "");
+  d.innerHTML = `<div class="tl">${rankText(c.r)}<i>${SYM[c.s]}</i></div><div class="mid">${SYM[c.s]}</div>`;
+  return d;
+}
+const backEl = () => { const d = document.createElement("div"); d.className = "card back"; return d; };
+function setStatus(text, cls) { statusEl.textContent = text; statusEl.className = cls; }
+function flash(text, cls, ms = 1500) {
+  setStatus(text, cls);
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => { if (phase === "play") setStatus(T.yourTurn, "your-turn"); }, ms);
+}
+
+function render() {
+  const list = freeList(), current = sel < list.length ? list[sel] : -1;
+  const box = $("peaks"); box.innerHTML = "";
+  peaks.forEach((c, i) => {
+    const up = free(i) || phase !== "play";
+    const d = up ? cardEl(c) : backEl();
+    d.style.left = `calc(var(--u) * ${SLOTS[i].x})`;
+    d.style.top = `calc(var(--ch) * .5 * ${SLOTS[i].row})`;
+    d.style.zIndex = String(SLOTS[i].row + 1);
+    if (gone[i]) d.classList.add("gone");
+    if (phase === "play" && HINTS && canTake(i)) d.classList.add("can");
+    if (phase === "play" && i === current) d.classList.add("sel");
+    d.addEventListener("click", () => { unlockAudio(); if (phase !== "play") { newGame(); return; } if (free(i)) { sel = freeList().indexOf(i); ok(); } });
+    box.appendChild(d);
+  });
+  // the stock (a back, with how many are left), the card on the table, the run
+  const st = $("stock"); [...st.querySelectorAll(".card")].forEach(e => e.remove());
+  const b = backEl(); st.insertBefore(b, $("stock-count"));
+  st.classList.toggle("empty", !stock.length);
+  b.classList.toggle("sel", phase === "play" && sel === list.length);
+  $("stock-count").textContent = T.stockLabel(stock.length);
+  st.onclick = () => { unlockAudio(); if (phase !== "play") { newGame(); return; } sel = freeList().length; ok(); };
+  const w = $("waste"); w.innerHTML = "";
+  if (topCard()) w.appendChild(cardEl(topCard()));
+  $("chain").innerHTML = `<b>${run}</b><span>${T.chain}</span>`;
+  $("left").textContent = T.left(gone.filter(g => !g).length);
+  $("best").innerHTML = T.best(best);
+}
+
+// ── Play ───────────────────────────────────────────────────────────────────
+function move(d) {
+  if (phase !== "play") return;
+  const n = freeList().length;
+  const next = Math.max(0, Math.min(n, sel + d));
+  if (next === sel) { playBump(); return; }
+  sel = next; playTick(); render();
+}
+function ok() {
+  if (phase !== "play") { newGame(); return; }
+  const list = freeList();
+  if (sel >= list.length) { draw(); return; }
+  const i = list[sel];
+  if (!near(peaks[i].r, topCard().r)) { playBump(); flash(T.nope, "bad"); return; }
+  gone[i] = true; waste.push(peaks[i]); run++; best = Math.max(best, run);
+  playTake(run);
+  if (gone.every(Boolean)) { render(); win(); return; }
+  // the cursor: on a card that can be taken next (else where it was)
+  const nl = freeList();
+  const nextOk = nl.findIndex(j => canTake(j));
+  sel = nextOk >= 0 ? nextOk : Math.min(sel, nl.length);
+  render();
+  if (run >= 3) flash(T.chainNow(run), "chain", 1200); else setStatus(T.yourTurn, "your-turn");
+  if (!anyMove()) stuck();
+}
+function draw() {
+  if (!stock.length) { playBump(); if (!anyMove()) stuck(); return; }
+  waste.push(stock.pop()); run = 0; playDraw();
+  const nl = freeList(), nextOk = nl.findIndex(j => canTake(j));
+  sel = nextOk >= 0 ? nextOk : nl.length;
+  render(); flash(T.drawn, "your-turn", 900);
+  if (!anyMove()) stuck();
+}
+function stuck() {
+  phase = "over";
+  render();
+  setStatus(T.stuck(gone.filter(Boolean).length), "lose"); playLose(); speak(TV.stuck);
+  setTimeout(() => { if (phase === "over") { setStatus(T.pressAgain, "idle"); speak(TV.pressAgain); } }, 3200);
+}
+function win() {
+  phase = "won";
+  setStatus(T.youWin, "win"); playWin(); speak(TV.youWin);
+  setTimeout(() => { if (phase === "won") { setStatus(T.pressAgain, "idle"); speak(TV.pressAgain); } }, 3200);
+}
+
+function newGame() {
+  ensureTTS();
+  const deck = shuffle(SUITS.flatMap(s => Array.from({ length: 13 }, (_, k) => ({ s, r: k + 1 }))));
+  peaks = deck.slice(0, 28); stock = deck.slice(28); waste = [stock.pop()];
+  gone = Array(28).fill(false); run = 0; phase = "play";
+  const nl = freeList(), nextOk = nl.findIndex(j => canTake(j));
+  sel = nextOk >= 0 ? nextOk : nl.length;
+  setStatus(T.yourTurn, "your-turn");
+  render();
+  speak(TV.start);
+}
+
+function back() { window.parent.postMessage({ type: "elda_back" }, "*"); }
+
+// ── Keyboard ───────────────────────────────────────────────────────────────
+document.addEventListener("keydown", e => {
+  unlockAudio(); ensureTTS();
+  if (e.key === "Escape" || e.key === "Backspace") { e.preventDefault(); back(); return; }
+  if (phase !== "play") { newGame(); return; }
+  switch (e.key) {
+    case "ArrowLeft":  e.preventDefault(); move(-1); break;
+    case "ArrowRight": e.preventDefault(); move(+1); break;
+    case "ArrowDown":  e.preventDefault(); sel = freeList().length; draw(); break;
+    case "ArrowUp":    e.preventDefault(); break;
+    case "Enter":
+    case " ":          e.preventDefault(); ok(); break;
+  }
+});
+window.addEventListener("resize", () => render());
+
+// ── Gamepad (and Elda's IR remote, which EldaTV presents as a gamepad) ─────────
+function eldaPad() {
+  const pads = [...(navigator.getGamepads?.() || [])].filter(p => p && p.connected);
+  if (pads.length <= 1) return pads[0] || null;
+  const n = Math.max(...pads.map(p => p.buttons.length));
+  return {
+    buttons: Array.from({ length: n }, (_, i) => ({ pressed: pads.some(p => p.buttons[i]?.pressed) })),
+    axes: [0, 1].map(a => pads.reduce((v, p) => Math.abs(p.axes[a] || 0) > Math.abs(v) ? p.axes[a] : v, 0)),
+  };
+}
+let _gpPrev = [];
+function pollGamepad() {
+  const gp = eldaPad();
+  if (gp) {
+    unlockAudio();
+    const hit = i => gp.buttons[i]?.pressed && !_gpPrev[i];
+    const L = hit(14) || (gp.axes[0] < -.5 && !_gpPrev.axL), R = hit(15) || (gp.axes[0] > .5 && !_gpPrev.axR);
+    const U = hit(12) || (gp.axes[1] < -.5 && !_gpPrev.axU), D = hit(13) || (gp.axes[1] > .5 && !_gpPrev.axD);
+    if (hit(1) || hit(9)) back();
+    else if (phase !== "play") { if (L || R || U || D || hit(0) || hit(2) || hit(3)) newGame(); }
+    else {
+      if (L) move(-1);
+      if (R) move(+1);
+      if (D) { sel = freeList().length; draw(); }
+      if (hit(0)) ok();
+    }
+    _gpPrev = gp.buttons.map(b => b.pressed);
+    _gpPrev.axL = gp.axes[0] < -.5; _gpPrev.axR = gp.axes[0] > .5;
+    _gpPrev.axU = gp.axes[1] < -.5; _gpPrev.axD = gp.axes[1] > .5;
+  }
+  requestAnimationFrame(pollGamepad);
+}
+requestAnimationFrame(pollGamepad);
+
+// ── Start ──────────────────────────────────────────────────────────────────
+newGame();
+</script>
+</body>
+</html>

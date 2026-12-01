@@ -688,5 +688,49 @@
         ]
       }
     ]
+  },
+  {
+    "id": "peaks",
+    "label": "Tri-Peaks",
+    "labels": {
+      "en": "Tri-Peaks",
+      "fr": "Trois sommets",
+      "nl": "Drie toppen"
+    },
+    "description": {
+      "en": "Clear the three peaks of cards: take a card one higher or one lower than the card on the table.",
+      "fr": "Dégagez les trois sommets de cartes : prenez une carte d'une de plus ou d'une de moins que celle sur la table.",
+      "nl": "Maak de drie toppen kaarten vrij: neem een kaart één hoger of één lager dan de kaart op tafel."
+    },
+    "thumbnail": "peaks/thumbnail.svg",
+    "options": [
+      {
+        "param": "hints",
+        "label": {
+          "en": "Help",
+          "fr": "Aide",
+          "nl": "Hulp"
+        },
+        "default": "1",
+        "choices": [
+          {
+            "value": "1",
+            "label": {
+              "en": "Cards you can take are outlined",
+              "fr": "Cartes jouables entourées",
+              "nl": "Speelbare kaarten omrand"
+            }
+          },
+          {
+            "value": "0",
+            "label": {
+              "en": "No help",
+              "fr": "Sans aide",
+              "nl": "Zonder hulp"
+            }
+          }
+        ]
+      }
+    ]
   }
 ]

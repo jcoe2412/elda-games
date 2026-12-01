@@ -73,4 +73,5 @@ EldaRemote to add: see [`online/README.md`](online/README.md).
 - `words/` (word search: 15 themes in en / fr / nl)
 - `eights/` (Crazy Eights / Huit américain / Pesten, against the computer)
 - `mines/` (Minesweeper / Démineur / Mijnenveger)
+- `peaks/` (Tri-Peaks / Trois sommets / Drie toppen: card solitaire)
 - `online/connect4/` (2-player, see above)

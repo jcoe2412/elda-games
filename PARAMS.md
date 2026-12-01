@@ -1,9 +1,9 @@
 # Game URL Parameters
 
-All thirteen single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
+All fourteen single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
 `memory/index.html`, `breakout/index.html`, `tetris/index.html`, `puzzle/index.html`,
 `code/index.html`, `naval/index.html`, `sudoku/index.html`, `words/index.html`,
-`eights/index.html` and `mines/index.html`) accept the following
+`eights/index.html`, `mines/index.html` and `peaks/index.html`) accept the following
 query-string parameters. Parameters can be combined freely, e.g.:
 
     memory/index.html?lang=fr&voice=0&pairs=4
@@ -221,3 +221,20 @@ flag directly. A boom shows every mine, the one hit in red, and crosses out wron
 | Parameter | Value | Effect |
 |-----------|-------|--------|
 | `size`    | `8` *(default)* / `12` | 8 × 8 with 8 mines, or 12 × 12 with 24 mines |
+
+---
+
+### Tri-Peaks-specific behaviour
+
+"Trois sommets" (fr) / "Drie toppen" (nl). 28 cards lie in three peaks (rows of 3, 6, 9 and 10, the
+bottom row face up); a card turns face up once both cards lying on it are gone. Take any face-up card
+that is one higher or one lower than the card on the table (suits don't matter, a king and an ace
+follow each other); it becomes the new card on the table. With the remote: ← → go through the cards
+that can be reached, left to right, with the stock last; OK takes the card (or turns a new card from
+the stock); ↓ turns a new card directly. The run counter grows with each card taken in a row and
+restarts at each new card. The game is won when the three peaks are cleared, over when the stock is
+empty and no card can be taken.
+
+| Parameter | Value | Effect |
+|-----------|-------|--------|
+| `hints`   | `1` *(default)* / `0` | with `1`, the cards that can be taken are outlined in green |
