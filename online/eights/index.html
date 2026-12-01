@@ -98,8 +98,28 @@
   #again:disabled { background: #333; color: var(--dim); cursor: default; }
   .hidden { display: none !important; }
 
+  /* Touch screens (the phone): the hand doesn't overlap — a row of whole cards slid with a finger, ◀ ▶ step
+     through it, and the pile itself is Draw / Pass (tap it, tap again). The TV keeps the overlapping row. */
+  #handrow { display: flex; align-items: flex-end; justify-content: center; width: 100%; gap: .3rem; }
+  #handrow .nav { display: none; }
+  #pilebox { display: flex; flex-direction: column; align-items: center; gap: .25rem; }
+  #pile-label { display: none; font-size: 1rem; font-weight: 800; color: #d8f0e2; min-height: 1.2rem; }
+  html.touch #handrow .nav { display: flex; align-items: center; justify-content: center; flex: none; align-self: center;
+    width: 44px; height: 64px; border-radius: 12px; border: 2px solid #d8f0e2; background: rgba(0, 0, 0, .25);
+    color: #fff; font-size: 1.3rem; cursor: pointer; }
+  html.touch #handrow .nav:disabled { opacity: .3; cursor: default; }
+  html.touch #hand { flex: 1 1 auto; min-width: 0; justify-content: flex-start; overflow-x: auto; overflow-y: hidden;
+    scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; gap: 8px; padding: 18px 6px 8px; scrollbar-width: none; }
+  html.touch #hand::-webkit-scrollbar { display: none; }
+  html.touch #hand .card { margin-left: 0; scroll-snap-align: center; }
+  html.touch #hand .slot { display: none; }
+  html.touch #pile-label { display: block; }
+  html.touch #pile { cursor: pointer; }
+  html.touch #pile.sel { outline: 5px solid #ffd23f; outline-offset: 3px; box-shadow: 0 0 0 3px rgba(255, 210, 63, .45), 0 0 18px 6px rgba(255, 210, 63, .5); }
+  html.touch #pile.sel.armed { outline-color: var(--me); }
+
   @media (max-aspect-ratio: 1/1) {
-    :root { --ch: min(15vh, 24vw); }
+    :root { --ch: min(16vh, 27vw); }
     h1 { font-size: 1.4rem; }
     #status { font-size: 1.05rem; min-height: 1.5rem; }
     #middle { gap: 1rem; }
@@ -119,11 +139,11 @@
   <div id="table">
     <div id="opp"><div id="opp-cards"></div><div id="opp-count"></div></div>
     <div id="middle">
-      <div class="card back" id="pile"></div>
+      <div id="pilebox"><div class="card back" id="pile"></div><div id="pile-label"></div></div>
       <div id="top"></div>
       <div id="suit-ask"></div>
     </div>
-    <div id="hand"></div>
+    <div id="handrow"><button class="nav" id="prev" aria-label="◀">◀</button><div id="hand"></div><button class="nav" id="next" aria-label="▶">▶</button></div>
   </div>
   <div id="meta"><span id="players"></span><span id="keys"></span></div>
   <button id="again" class="hidden"></button>
@@ -268,6 +288,8 @@ let pending = false, pendingRev = null, pendingToken = 0;
 let armed = null;
 let flash = null, flashTimer = null;
 const TOUCH = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+if (TOUCH) document.documentElement.classList.add("touch");
+let lastShownSel = null;               // the card last slid into view (a redraw keeps the row where the finger left it)
 let lastFocusSent = 0, focusTimer = null;
 
 const $ = (id) => document.getElementById(id);
@@ -304,7 +326,7 @@ function render() {
   $("suit-ask").innerHTML = S && S.suit ? `${T.askFor}<span class="big" style="color:${RED(S.suit) ? "#ff6b6b" : "#fff"}">${SYM[S.suit]}</span>${T.suits[S.suit]}` : "";
   $("pile").style.visibility = S ? "visible" : "hidden";
   // my hand, and the last place: draw (or pass, after drawing a card that fits)
-  const hand = $("hand"); hand.innerHTML = "";
+  const hand = $("hand"), keepScroll = hand.scrollLeft; hand.innerHTML = "";
   const mine = myHand(), drawnMine = !!S && S.drawn === me;
   if (sel > mine.length) sel = mine.length;
   mine.forEach((c, i) => {
@@ -323,10 +345,26 @@ function render() {
     slot.addEventListener("click", () => tap(mine.length));
     hand.appendChild(slot);
   }
-  const cwPx = hand.firstElementChild ? hand.firstElementChild.offsetWidth : 0;
-  const room = hand.parentElement.clientWidth - 30, n = mine.length + 1;
-  const over = Math.max(0, (n * cwPx + 30 - room) / Math.max(1, mine.length - 1));
-  document.documentElement.style.setProperty("--over", Math.min(over, cwPx * .75) + "px");
+  if (TOUCH) {
+    // the row slides instead of overlapping; the card chosen is brought into view (only when it changed)
+    document.documentElement.style.setProperty("--over", "0px");
+    hand.scrollLeft = keepScroll;
+    const pick = hand.children[sel];
+    if (pick && sel < mine.length && sel !== lastShownSel) { pick.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" }); }
+    lastShownSel = sel;
+    const playing = canPlay();
+    $("prev").disabled = !playing || sel <= 0;
+    $("next").disabled = !playing || sel >= mine.length - 1;
+    const pile = $("pile");
+    pile.classList.toggle("sel", playing && sel === mine.length);
+    pile.classList.toggle("armed", playing && armed === mine.length);
+    $("pile-label").textContent = S && S.phase === "play" ? (drawnMine ? "➜ " + T.pass : "⬇ " + T.draw) : "";
+  } else {
+    const cwPx = hand.firstElementChild ? hand.firstElementChild.offsetWidth : 0;
+    const room = hand.parentElement.clientWidth - 30, n = mine.length + 1;
+    const over = Math.max(0, (n * cwPx + 30 - room) / Math.max(1, mine.length - 1));
+    document.documentElement.style.setProperty("--over", Math.min(over, cwPx * .75) + "px");
+  }
   // the suit chooser (an 8 of mine about to be played)
   $("chooser").classList.toggle("on", !!choosing);
   const su = $("suits"); su.innerHTML = "";
@@ -495,6 +533,19 @@ function tap(i) {
   if (TOUCH && armed !== i) { sel = i; armed = i; playTick(); render(); sendFocus(); return; }
   sel = i; ok();
 }
+// the phone's ◀ ▶: the previous / next card, slid into view and ready (a tap on it plays it)
+function step(d) {
+  unlockAudio();
+  if (!canPlay() || choosing) return;
+  const last = myHand().length - 1;
+  const next = Math.max(0, Math.min(last, (sel >= myHand().length ? last + 1 : sel) + d));
+  if (next === sel) { playBump(); return; }
+  sel = next; armed = next; playTick(); render(); sendFocus();
+}
+$("prev").addEventListener("click", () => step(-1));
+$("next").addEventListener("click", () => step(+1));
+$("pile").addEventListener("click", () => tap(myHand().length));   // the pile: Draw / Pass (tap, tap again)
+
 function requestRematch() {
   if (!S || S.phase !== "over" || peerLeft || !linked || S.rematch[me]) return;
   me === 1 ? hostRematch(1) : sess.send("rematch");
