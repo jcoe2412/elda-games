@@ -1,9 +1,9 @@
 # Game URL Parameters
 
-All twelve single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
+All thirteen single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
 `memory/index.html`, `breakout/index.html`, `tetris/index.html`, `puzzle/index.html`,
-`code/index.html`, `naval/index.html`, `sudoku/index.html`, `words/index.html` and
-`eights/index.html`) accept the following
+`code/index.html`, `naval/index.html`, `sudoku/index.html`, `words/index.html`,
+`eights/index.html` and `mines/index.html`) accept the following
 query-string parameters. Parameters can be combined freely, e.g.:
 
     memory/index.html?lang=fr&voice=0&pairs=4
@@ -204,3 +204,20 @@ score is kept.
 |-----------|-------|--------|
 | `rules`   | `simple` *(default)* / `special` | with `special`: a 2 makes the other draw two and miss their turn, a jack plays again |
 | `ai`      | `easy` *(default)* / `smart` | the computer keeps its 8s, attacks when you are close to winning, asks for its best suit |
+
+---
+
+### Minesweeper-specific behaviour
+
+"Démineur" (fr) / "Mijnenveger" (nl). Open every square without a mine; a number tells how many mines
+touch that square (also diagonally), a 0 opens its neighbours by itself. The mines are laid at the
+first opening, never under it nor next to it, so the first move always opens an area. With the
+remote: ← → ↑ ↓ move, OK opens a bubble on the square — ⛏ Open (pre-selected) or 🚩 Flag /
+Remove flag — and OK again confirms: two presses, so a slip can't set off a mine. Back closes the
+bubble. Flags are only an aid (the field is cleared when every safe square is open); a flagged
+square can't be opened until its flag is removed. A pad's X button and the keyboard's F plant a
+flag directly. A boom shows every mine, the one hit in red, and crosses out wrong flags.
+
+| Parameter | Value | Effect |
+|-----------|-------|--------|
+| `size`    | `8` *(default)* / `12` | 8 × 8 with 8 mines, or 12 × 12 with 24 mines |

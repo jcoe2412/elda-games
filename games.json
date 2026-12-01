@@ -644,5 +644,49 @@
         ]
       }
     ]
+  },
+  {
+    "id": "mines",
+    "label": "Minesweeper",
+    "labels": {
+      "en": "Minesweeper",
+      "fr": "Démineur",
+      "nl": "Mijnenveger"
+    },
+    "description": {
+      "en": "Open every square without a mine. A number tells how many mines touch that square.",
+      "fr": "Ouvrez toutes les cases sans mine. Un chiffre indique combien de mines touchent cette case.",
+      "nl": "Open alle vakjes zonder mijn. Een cijfer zegt hoeveel mijnen dat vakje raken."
+    },
+    "thumbnail": "mines/thumbnail.svg",
+    "options": [
+      {
+        "param": "size",
+        "label": {
+          "en": "Difficulty",
+          "fr": "Difficulté",
+          "nl": "Moeilijkheid"
+        },
+        "default": "8",
+        "choices": [
+          {
+            "value": "8",
+            "label": {
+              "en": "Easy — 8 × 8, 8 mines",
+              "fr": "Facile — 8 × 8, 8 mines",
+              "nl": "Makkelijk — 8 × 8, 8 mijnen"
+            }
+          },
+          {
+            "value": "12",
+            "label": {
+              "en": "Hard — 12 × 12, 24 mines",
+              "fr": "Difficile — 12 × 12, 24 mines",
+              "nl": "Moeilijk — 12 × 12, 24 mijnen"
+            }
+          }
+        ]
+      }
+    ]
   }
 ]

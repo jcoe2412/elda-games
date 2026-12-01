@@ -72,4 +72,5 @@ EldaRemote to add: see [`online/README.md`](online/README.md).
 - `sudoku/` (6 × 6 or 9 × 9, a fresh grid each time)
 - `words/` (word search: 15 themes in en / fr / nl)
 - `eights/` (Crazy Eights / Huit américain / Pesten, against the computer)
+- `mines/` (Minesweeper / Démineur / Mijnenveger)
 - `online/connect4/` (2-player, see above)
