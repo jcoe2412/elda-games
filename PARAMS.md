@@ -1,9 +1,9 @@
 # Game URL Parameters
 
-All eighteen single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
+All nineteen single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
 `memory/index.html`, `breakout/index.html`, `tetris/index.html`, `puzzle/index.html`,
 `code/index.html`, `naval/index.html`, `sudoku/index.html`, `words/index.html`,
-`eights/index.html`, `mines/index.html`, `peaks/index.html`, `pingpong/index.html`, `snake/index.html`, `hedgehog/index.html` and `duck/index.html`) accept the following
+`eights/index.html`, `mines/index.html`, `peaks/index.html`, `pingpong/index.html`, `snake/index.html`, `hedgehog/index.html`, `duck/index.html` and `monkey/index.html`) accept the following
 query-string parameters. Parameters can be combined freely, e.g.:
 
     memory/index.html?lang=fr&voice=0&pairs=4
@@ -308,3 +308,21 @@ in code.
 | Parameter | Value | Effect |
 |-----------|-------|--------|
 | `level`   | `easy` *(default)* / `normal` / `hard` | how fast everything moves and how much room there is between two vehicles or boats (easy 0.65 × / 4.6 squares, normal 0.9 × / 3.7, hard 1.15 × / 3.0) |
+
+---
+
+### Coconut Monkey-specific behaviour
+
+"Le singe et les cocos" (fr) / "Aapje en de kokosnoten" (nl): our own dodging game. Three palm trees,
+and the monkey clings to the left or right of a trunk (six places). A coconut first shakes in the
+leaves (a red ring shows where it will land), then drops. ← / ↑ move one place left, → / ↓ one place
+right (round the trunk, or a jump to the next tree), OK switches to the other side of the trunk, so
+the simple remote works too. A coconut on the head costs one of three lives (the monkey is dazed,
+and safe, for 1.3 s); each coconut that lands on the sand is 1 point, a bunch of bananas caught is 5.
+There is always a free place within one move. Over the first two minutes the coconuts come more
+often and the shaking gets a third shorter. Best score per level (`localStorage`,
+`elda_monkey_best_<level>`). The four pictures are Gemini's, cut out; the beach is drawn in code.
+
+| Parameter | Value | Effect |
+|-----------|-------|--------|
+| `level`   | `easy` *(default)* / `normal` / `hard` | warning and fall time, how often, how many at once (easy 1.35 s + 1.15 s, every 1.7 → 0.75 s, 2 at once; normal 0.75 + 0.85, 1.2 → 0.5, 3; hard 0.5 + 0.65, 0.85 → 0.36, 4) |

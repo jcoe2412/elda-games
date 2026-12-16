@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Coconut Monkey</title>
+<style>
+  :root {
+    --bg:     #0e0e1c;
+    --green:  #22bb33;
+    --red:    #dd2200;
+    --yellow: #ddaa00;
+    --dim:    #666;
+    --text:   #e0e0e0;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: radial-gradient(ellipse at 50% 40%, #23233f 0%, var(--bg) 75%);
+    color: var(--text);
+    font-family: 'Segoe UI', Arial, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; user-select: none;
+  }
+  #game { display: flex; flex-direction: column; align-items: center; gap: 0.7rem; padding: 0.5rem; }
+  h1 { font-size: 3rem; font-weight: 900; letter-spacing: .04em; }
+  #status {
+    font-size: 2rem; font-weight: 700; min-height: 2.5rem;
+    text-align: center; letter-spacing: .02em; transition: color .25s;
+  }
+  #status.idle    { color: var(--dim); }
+  #status.waiting { color: var(--yellow); }
+  #status.win     { color: var(--green); }
+  #status.lose    { color: var(--red); }
+  #board {
+    width: min(88vw, 132vh);
+    aspect-ratio: 780 / 440;
+    border-radius: 14px;
+    box-shadow: 0 10px 34px rgba(0,0,0,.6);
+    display: block;
+  }
+  #meta { display: flex; align-items: center; gap: 1.5rem; color: var(--dim); font-size: 1.1rem; }
+  #score { color: var(--text); font-weight: 600; }
+  #lives { color: #e0262b; letter-spacing: .15em; }
+</style>
+</head>
+<body>
+<div id="game">
+  <h1 id="title-el"></h1>
+  <div id="status" class="idle"></div>
+  <canvas id="board" width="780" height="440"></canvas>
+  <div id="meta">
+    <span id="score"></span>
+    <span id="lives"></span>
+    <span id="best"></span>
+    <span id="hint"></span>
+  </div>
+</div>
+
+<script>
+// ── Parameters ────────────────────────────────────────────────────────────
+// ?lang=en (default) | fr | nl     ?voice=0 silences speech     ?level=easy (default) | normal | hard
+const PARAMS = new URLSearchParams(location.search);
+const LANG = (() => {
+  const l = (PARAMS.get("lang") || "en").split(/[-_]/)[0].toLowerCase();
+  return ["fr", "nl"].includes(l) ? l : "en";
+})();
+
+const T = {
+  en: {
+    title:      "Coconut Monkey",
+    ready:      "Press an arrow to start",
+    bonk:       "Bonk! Ouch, my head",
+    over:       "Game over",
+    record:     "New record! 🎉",
+    pressAgain: "Press OK to play again",
+    hint:       "← → or ↑ ↓ move · OK other side",
+    score:      (n) => `Score: ${n}`,
+    best:       (n) => `Best: ${n}`,
+  },
+  fr: {
+    title:      "Le singe et les cocos",
+    ready:      "Appuyez sur une flèche pour commencer",
+    bonk:       "Bong ! Aïe, ma tête",
+    over:       "Partie terminée",
+    record:     "Nouveau record ! 🎉",
+    pressAgain: "Appuyez sur OK pour rejouer",
+    hint:       "← → ou ↑ ↓ bouger · OK autre côté",
+    score:      (n) => `Score : ${n}`,
+    best:       (n) => `Record : ${n}`,
+  },
+  nl: {
+    title:      "Aapje en de kokosnoten",
+    ready:      "Druk op een pijltje om te beginnen",
+    bonk:       "Bonk! Au, mijn hoofd",
+    over:       "Spel afgelopen",
+    record:     "Nieuw record! 🎉",
+    pressAgain: "Druk op OK om opnieuw te spelen",
+    hint:       "← → of ↑ ↓ bewegen · OK andere kant",
+    score:      (n) => `Score: ${n}`,
+    best:       (n) => `Record: ${n}`,
+  },
+}[LANG];
+
+// ── Text-to-speech ────────────────────────────────────────────────────────
+const VOICE = PARAMS.get("voice") !== "0";
+const SPEECH_LANG = { en: "en-US", fr: "fr-FR", nl: "nl-NL" }[LANG];
+
+const TV = {
+  en: {
+    ready:   "Coconuts fall from the palm trees! When a coconut shakes in the leaves, move the little monkey out of the way: round the trunk, or over to the next tree. And catch the bananas!",
+    over:    "Game over. Well played!",
+    record:  "Well done, that's a new record!",
+    pressAgain: "Press OK to play again.",
+  },
+  fr: {
+    ready:   "Des noix de coco tombent des palmiers ! Quand une noix de coco bouge dans les feuilles, écartez le petit singe : de l'autre côté du tronc, ou vers l'arbre suivant. Et attrapez les bananes !",
+    over:    "Partie terminée. Bien joué !",
+    record:  "Bravo, c'est un nouveau record !",
+    pressAgain: "Appuyez sur OK pour rejouer.",
+  },
+  nl: {
+    ready:   "Er vallen kokosnoten uit de palmbomen! Als een kokosnoot wiebelt in de bladeren, breng het aapje in veiligheid: om de stam heen, of naar de volgende boom. En vang de bananen!",
+    over:    "Spel afgelopen. Goed gespeeld!",
+    record:  "Goed zo, dat is een nieuw record!",
+    pressAgain: "Druk op OK om opnieuw te spelen.",
+  },
+}[LANG];
+
+let _voice = null, _ttsReady = false;
+function _pickVoice() {
+  const vv = window.speechSynthesis.getVoices();
+  _voice = vv.find(v => v.lang === SPEECH_LANG  && v.localService)
+        || vv.find(v => v.lang.startsWith(LANG) && v.localService)
+        || vv.find(v => v.lang === SPEECH_LANG)
+        || vv.find(v => v.lang.startsWith(LANG))
+        || null;
+}
+function ensureTTS() {
+  if (!VOICE || _ttsReady || !window.speechSynthesis) return;
+  _ttsReady = true;
+  const init = () => {
+    _pickVoice();
+    for (const text of Object.values(TV)) {
+      const u = new SpeechSynthesisUtterance(text);
+      if (_voice) u.voice = _voice;
+      u.lang = SPEECH_LANG; u.volume = 0; u.rate = 1.5;
+      window.speechSynthesis.speak(u);
+    }
+  };
+  if (window.speechSynthesis.getVoices().length) init();
+  else window.speechSynthesis.addEventListener('voiceschanged', init, { once: true });
+}
+
+// Inside EldaTV the TV speaks for the game (its browser has no voice); see PARAMS.md.
+const EldaHostSpeech = (() => {
+  let available = false, seq = 0;
+  const pending = new Map();
+  const settleAll = () => { pending.forEach(r => r()); pending.clear(); };
+  window.addEventListener("message", (e) => {
+    if (e.source !== window.parent || window.parent === window) return;
+    const d = e.data || {};
+    if (d.type === "elda_host" && d.speech) available = true;
+    else if (d.type === "elda_spoken" && pending.has(d.id)) { pending.get(d.id)(); pending.delete(d.id); }
+  });
+  if (window.parent !== window) window.parent.postMessage({ type: "elda_hello" }, "*");
+  function speak(text) {
+    settleAll();
+    const id = ++seq;
+    return new Promise(resolve => {
+      pending.set(id, resolve);
+      window.parent.postMessage({ type: "elda_speak", id, text }, "*");
+      setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve(); } }, 10000);
+    });
+  }
+  return { get available() { return available; }, speak };
+})();
+
+function speak(text) {
+  if (VOICE && EldaHostSpeech.available) return EldaHostSpeech.speak(text);
+  if (!VOICE || !window.speechSynthesis) return Promise.resolve();
+  window.speechSynthesis.cancel();
+  return new Promise(resolve => {
+    const u = new SpeechSynthesisUtterance(text);
+    if (_voice) u.voice = _voice;
+    u.lang = SPEECH_LANG; u.rate = 1.05; u.volume = 1.0;
+    u.onend = resolve; u.onerror = resolve;
+    window.speechSynthesis.speak(u);
+  });
+}
+
+// ── Audio ──────────────────────────────────────────────────────────────────
+let audioCtx = null;
+function getCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+function unlockAudio() { if (audioCtx?.state === "suspended") audioCtx.resume(); }
+function beep(freq, type, duration, volume = 0.35, startDelay = 0) {
+  try {
+    const ctx = getCtx(), osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = type; osc.frequency.value = freq;
+    const t = ctx.currentTime + startDelay;
+    gain.gain.setValueAtTime(volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    osc.start(t); osc.stop(t + duration);
+  } catch (_) {}
+}
+function playMove()  { beep(620, "sine", .05, .15); }
+function playJump()  { beep(440, "sine", .08, .2); beep(660, "sine", .08, .18, .06); }
+function playThud()  { beep(110, "triangle", .12, .3); }
+function playBonk()  { beep(300, "square", .08, .3); beep(180, "square", .25, .3, .07); }
+function playYum()   { [[784,0],[988,.08],[1175,.16]].forEach(([f,d]) => beep(f, "sine", .14, .3, d)); }
+function playBump()  { beep(160, "square", .06, .2); }
+
+// ── Pictures (made with Gemini, cut out) ─────────────────────────────────────
+const IMG = {};
+for (const n of ["monkey", "coconut", "bananas", "palm"]) { IMG[n] = new Image(); IMG[n].src = n + ".webp"; }
+const ready = img => img.complete && img.naturalWidth > 0;
+
+// ── The beach ───────────────────────────────────────────────────────────────
+const W = 780, H = 440;
+const TREES = [170, 390, 610];              // trunk centre x
+const SIDE = 34;                            // the monkey's head is this far left / right of the trunk
+const SPOTS = TREES.flatMap(t => [t - SIDE, t + SIDE]);   // 0 = tree 1 left, 1 = tree 1 right, 2 = tree 2 left …
+const CROWN_Y = 92, HEAD_Y = 285, GROUND_Y = 398;
+
+// warn = how long a coconut shakes before it drops (s; a third shorter after two minutes), fall = seconds from the leaves to the monkey's head,
+// every = seconds between two coconuts at the start → after two minutes, most = coconuts at once.
+const LEVELS = {
+  easy:   { warn: 1.35, fall: 1.15, every: [1.7, 0.75], most: 2, banana: .22 },
+  normal: { warn: 0.75, fall: 0.85, every: [1.2, 0.5],  most: 3, banana: .18 },
+  hard:   { warn: 0.50, fall: 0.65, every: [0.85, 0.36], most: 4, banana: .15 },
+};
+const LEVEL_NAME = LEVELS[PARAMS.get("level")] ? PARAMS.get("level") : "easy";
+const LEVEL = LEVELS[LEVEL_NAME];
+const START_LIVES = 3, ROUND_S = .14, JUMP_S = .32, DAZE_S = 1.3, RAMP_S = 120;
+
+// ── State ──────────────────────────────────────────────────────────────────
+let drops = [];           // [{spot, kind: "coconut"|"bananas", t (s since it appeared), state: "shake"|"fall"|"ground"|"gone", y, vy}]
+let monkey;               // {spot, from, move (s left), moveS, daze (s left)}
+let nextQueued = null;
+let score = 0, lives = START_LIVES, best = 0, playT = 0, spawnIn = 1;
+let phase = "ready";      // ready | playing | over
+let lastT = null, overAt = 0, clock = 0, popups = [];
+
+const BEST_KEY = "elda_monkey_best_" + LEVEL_NAME;
+try { best = parseInt(localStorage.getItem(BEST_KEY) || "0", 10) || 0; } catch (_) {}
+
+// ── DOM ────────────────────────────────────────────────────────────────────
+const statusEl = document.getElementById("status");
+const canvas   = document.getElementById("board");
+const ctx      = canvas.getContext("2d");
+document.getElementById("title-el").textContent = T.title;
+document.getElementById("hint").textContent     = T.hint;
+function setStatus(text, cls) { statusEl.textContent = text; statusEl.className = cls; }
+function updateMeta() {
+  document.getElementById("score").textContent = T.score(score);
+  document.getElementById("lives").textContent = "♥".repeat(Math.max(0, lives)) + "♡".repeat(START_LIVES - Math.max(0, lives));
+  document.getElementById("best").textContent  = T.best(best);
+}
+
+// ── Game flow ──────────────────────────────────────────────────────────────
+const grav = () => 2 * (HEAD_Y - CROWN_Y) / (LEVEL.fall * LEVEL.fall);   // so a drop reaches the head in `fall` s
+
+function newGame() {
+  ensureTTS();
+  score = 0; lives = START_LIVES; playT = 0; spawnIn = 1.2;
+  drops = []; popups = [];
+  monkey = { spot: 2, from: 2, move: 0, moveS: ROUND_S, daze: 0 };
+  nextQueued = null;
+  phase = "ready";
+  updateMeta();
+  setStatus(T.ready, "waiting");
+  speak(TV.ready);
+}
+
+function start() { phase = "playing"; setStatus("", "idle"); }
+
+// d = -1 (left) or +1 (right) one spot; "swap" = the other side of the same trunk
+function move(d) {
+  if (phase === "over") return;
+  if (phase === "ready") { start(); return; }
+  if (monkey.move > 0) { nextQueued = d; return; }
+  let to = d === "swap" ? (monkey.spot ^ 1) : monkey.spot + d;
+  if (to < 0 || to >= SPOTS.length) { playBump(); return; }
+  const jump = Math.floor(to / 2) !== Math.floor(monkey.spot / 2);
+  monkey.from = monkey.spot; monkey.spot = to;
+  monkey.moveS = jump ? JUMP_S : ROUND_S; monkey.move = monkey.moveS;
+  jump ? playJump() : playMove();
+}
+
+// Where the monkey counts as being: its new spot once it is half way there.
+function monkeyAt() { return monkey.move > monkey.moveS / 2 ? monkey.from : monkey.spot; }
+
+function danger(spot) { return drops.some(d => d.spot === spot && d.kind === "coconut" && (d.state === "shake" || (d.state === "fall" && d.y < HEAD_Y + 10))); }
+
+function spawn() {
+  const live = drops.filter(d => d.kind === "coconut" && (d.state === "shake" || (d.state === "fall" && d.y < HEAD_Y))).length;
+  const banana = Math.random() < LEVEL.banana;
+  if (!banana && live >= LEVEL.most) return;
+  // never every spot near the monkey at once: keep a free spot within one move
+  const free = [...SPOTS.keys()].filter(s => !drops.some(d => d.spot === s && (d.state === "shake" || d.state === "fall")));
+  if (!free.length) return;
+  let choices = free;
+  if (!banana) {
+    const near = s => Math.abs(s - monkeyAt()) <= 1 || s === (monkeyAt() ^ 1);
+    const safeAfter = s => [...SPOTS.keys()].some(o => o !== s && near(o) && !danger(o));
+    choices = free.filter(safeAfter);
+    // aim at the monkey now and then, so standing still doesn't work
+    if (choices.includes(monkeyAt()) && Math.random() < .45) choices = [monkeyAt()];
+  }
+  if (!choices.length) return;
+  const spot = choices[Math.floor(Math.random() * choices.length)];
+  drops.push({ spot, kind: banana ? "bananas" : "coconut", t: 0, state: "shake", y: CROWN_Y, vy: 0, rot: 0 });
+}
+
+function bonk(d) {
+  lives--; updateMeta(); playBonk();
+  monkey.daze = DAZE_S;
+  d.state = "ground"; d.vy = -160; d.bounce = true;
+  if (lives <= 0) { gameOver(); return; }
+  setStatus(T.bonk, "lose");
+  setTimeout(() => { if (phase === "playing") setStatus("", "idle"); }, 1300);
+}
+
+function gameOver() {
+  phase = "over"; overAt = performance.now();
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem(BEST_KEY, String(best)); } catch (_) {}
+    updateMeta();
+    setStatus(T.record, "win"); speak(TV.record);
+  } else { setStatus(T.over, "lose"); speak(TV.over); }
+  setTimeout(() => { if (phase === "over") { setStatus(T.pressAgain, "idle"); speak(TV.pressAgain); } }, 2600);
+}
+
+const ramp = () => Math.min(1, playT / RAMP_S);            // 0 at the start → 1 after two minutes
+
+function update(dt) {
+  clock += dt;
+  for (const p of popups) p.t += dt;
+  popups = popups.filter(p => p.t < 1);
+  if (monkey.move > 0) {
+    monkey.move = Math.max(0, monkey.move - dt);
+    if (monkey.move === 0 && nextQueued !== null) { const d = nextQueued; nextQueued = null; move(d); }
+  }
+  if (monkey.daze > 0) monkey.daze = Math.max(0, monkey.daze - dt);
+  for (const d of drops) {
+    d.t += dt;
+    if (d.state === "shake") {
+      if (phase === "playing" && d.t >= LEVEL.warn * (1 - 0.35 * ramp())) { d.state = "fall"; d.vy = 0; }
+    } else if (d.state === "fall") {
+      const y0 = d.y;
+      d.vy += grav() * dt; d.y += d.vy * dt; d.rot += dt * 5;
+      if (phase === "playing" && y0 < HEAD_Y - 18 && d.y >= HEAD_Y - 18 && monkeyAt() === d.spot) {
+        if (d.kind === "bananas") {
+          d.state = "gone"; score += 5; updateMeta(); playYum();
+          popups.push({ x: SPOTS[d.spot], y: HEAD_Y - 40, text: "+5", t: 0 });
+        } else if (monkey.daze === 0) bonk(d);
+      }
+      if (d.state === "fall" && d.y >= GROUND_Y) {
+        d.y = GROUND_Y; d.state = "ground"; d.t = 0;
+        if (d.kind === "coconut" && phase === "playing") { score += 1; updateMeta(); playThud(); }
+      }
+    } else if (d.state === "ground") {
+      if (d.bounce) { d.vy += grav() * .5 * dt; d.y += d.vy * dt; d.rot += dt * 8; if (d.y >= GROUND_Y) { d.y = GROUND_Y; d.bounce = false; d.t = 0; } }
+      else if (d.t > (d.kind === "coconut" ? 1.2 : .6)) d.state = "gone";
+    }
+  }
+  drops = drops.filter(d => d.state !== "gone");
+  if (phase !== "playing") return;
+  playT += dt;
+  spawnIn -= dt;
+  if (spawnIn <= 0) {
+    spawn();
+    const k = ramp();
+    const every = LEVEL.every[0] + (LEVEL.every[1] - LEVEL.every[0]) * k;
+    spawnIn = every * (0.75 + Math.random() * 0.5);
+  }
+}
+
+// ── Render ─────────────────────────────────────────────────────────────────
+let sceneCache = null;
+function drawScene() {
+  if (!sceneCache) {
+    sceneCache = document.createElement("canvas");
+    sceneCache.width = W; sceneCache.height = H;
+    const c = sceneCache.getContext("2d");
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const sky = c.createLinearGradient(0, 0, 0, 300);
+    sky.addColorStop(0, "#5ec2f0"); sky.addColorStop(1, "#c9ecfb");
+    c.fillStyle = sky; c.fillRect(0, 0, W, 300);
+    c.fillStyle = "#fff6c8"; c.beginPath(); c.arc(700, 60, 30, 0, 7); c.fill();
+    c.fillStyle = "rgba(255,255,255,.85)";
+    for (const [x, y, s] of [[90, 50, 1], [330, 34, .8], [520, 70, 1.1]]) {
+      for (const [dx, dy, r] of [[0, 0, 18], [20, -8, 22], [42, 0, 17], [20, 6, 18]]) { c.beginPath(); c.arc(x + dx * s, y + dy * s, r * s, 0, 7); c.fill(); }
+    }
+    c.fillStyle = "#2f8fc4"; c.fillRect(0, 262, W, 50);
+    c.fillStyle = "rgba(255,255,255,.5)";
+    for (let i = 0; i < 40; i++) c.fillRect(rnd() * W, 268 + rnd() * 40, 10 + rnd() * 18, 2);
+    const sand = c.createLinearGradient(0, 306, 0, H);
+    sand.addColorStop(0, "#f3dc9c"); sand.addColorStop(1, "#e2c27a");
+    c.fillStyle = sand; c.beginPath(); c.moveTo(0, 312);
+    for (let x = 0; x <= W; x += 20) c.lineTo(x, 308 + Math.sin(x / 50) * 4);
+    c.lineTo(W, H); c.lineTo(0, H); c.fill();
+    for (let i = 0; i < 160; i++) { c.fillStyle = rnd() < .5 ? "rgba(180,140,70,.35)" : "rgba(255,250,220,.5)"; c.fillRect(rnd() * W, 318 + rnd() * 120, 2, 2); }
+  }
+  ctx.drawImage(sceneCache, 0, 0);
+}
+
+function drawPalm(x) {
+  if (ready(IMG.palm)) {
+    const h = 380, w = h * IMG.palm.naturalWidth / IMG.palm.naturalHeight;
+    ctx.drawImage(IMG.palm, x - w / 2, GROUND_Y + 14 - h, w, h);
+    return;
+  }
+  ctx.fillStyle = "#9a6b3e"; ctx.fillRect(x - 14, 70, 28, GROUND_Y + 10 - 70);
+  ctx.strokeStyle = "#7a5230"; ctx.lineWidth = 2;
+  for (let y = 90; y < GROUND_Y; y += 18) { ctx.beginPath(); ctx.moveTo(x - 14, y); ctx.lineTo(x + 14, y + 4); ctx.stroke(); }
+  ctx.fillStyle = "#3f9a3a";
+  for (let k = 0; k < 7; k++) {
+    const a = -Math.PI + k * Math.PI / 6;
+    ctx.save(); ctx.translate(x, 72); ctx.rotate(a);
+    ctx.beginPath(); ctx.ellipse(55, 0, 60, 13, 0, 0, 7); ctx.fill(); ctx.restore();
+  }
+}
+
+function drawDrop(d) {
+  const x = SPOTS[d.spot];
+  let y = d.y, rot = d.rot;
+  if (d.state === "shake") { rot = Math.sin(d.t * 32) * .35; y += Math.sin(d.t * 41) * 1.5; }
+  const fade = d.state === "ground" && !d.bounce ? Math.max(0, 1 - d.t / (d.kind === "coconut" ? 1.2 : .6)) : 1;
+  ctx.save(); ctx.globalAlpha = fade; ctx.translate(x, y); ctx.rotate(rot);
+  const img = IMG[d.kind], s = d.kind === "coconut" ? 34 : 44;
+  if (ready(img)) {
+    const r = img.naturalWidth / img.naturalHeight;
+    ctx.drawImage(img, -s * r / 2, -s / 2, s * r, s);
+  } else if (d.kind === "coconut") {
+    ctx.fillStyle = "#6b4426"; ctx.beginPath(); ctx.arc(0, 0, 16, 0, 7); ctx.fill();
+    ctx.fillStyle = "#3a2414"; for (const a of [0, 2.1, 4.2]) { ctx.beginPath(); ctx.arc(Math.cos(a) * 5, Math.sin(a) * 5 - 4, 2.5, 0, 7); ctx.fill(); }
+  } else {
+    ctx.strokeStyle = "#f5cf2a"; ctx.lineWidth = 9; ctx.lineCap = "round";
+    for (const a of [-.4, 0, .4]) { ctx.beginPath(); ctx.arc(0, -16, 18, Math.PI / 2 + a - .6, Math.PI / 2 + a + .6); ctx.stroke(); }
+  }
+  ctx.restore();
+  // a warning ring under a shaking coconut
+  if (d.state === "shake" && d.kind === "coconut") {
+    ctx.strokeStyle = `rgba(255,80,40,${.5 + .4 * Math.sin(d.t * 18)})`; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(x, GROUND_Y + 8, 20, 6, 0, 0, 7); ctx.stroke();
+  }
+}
+
+function drawMonkey() {
+  const k = monkey.move > 0 ? 1 - monkey.move / monkey.moveS : 1;
+  const ax = SPOTS[monkey.from], bx = SPOTS[monkey.spot];
+  let x = ax + (bx - ax) * k, y = HEAD_Y + 42;
+  const jump = Math.floor(monkey.from / 2) !== Math.floor(monkey.spot / 2) && monkey.move > 0;
+  if (jump) y -= Math.sin(Math.PI * k) * 60;
+  const onLeft = (k < .5 ? monkey.from : monkey.spot) % 2 === 0;     // left of the trunk: faces right
+  const s = 112;
+  ctx.save(); ctx.translate(x, y);
+  if (!onLeft) ctx.scale(-1, 1);
+  if (monkey.daze > 0) ctx.rotate(Math.sin(clock * 20) * .08);
+  if (ready(IMG.monkey)) {
+    const r = IMG.monkey.naturalWidth / IMG.monkey.naturalHeight;
+    ctx.drawImage(IMG.monkey, -s * r / 2 - 4, -s / 2, s * r, s);
+  } else {
+    ctx.fillStyle = "#8a5a30";
+    ctx.beginPath(); ctx.ellipse(-6, 8, 17, 24, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(-4, -26, 16, 0, 7); ctx.fill();
+    ctx.fillStyle = "#e8c08a"; ctx.beginPath(); ctx.ellipse(0, -22, 10, 8, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = "#8a5a30"; ctx.lineWidth = 7; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(2, -6); ctx.lineTo(18, -12); ctx.moveTo(2, 24); ctx.lineTo(18, 22); ctx.stroke();
+  }
+  ctx.restore();
+  if (monkey.daze > 0) {                                       // stars round its head
+    for (let i = 0; i < 3; i++) {
+      const a = clock * 5 + i * 2.1;
+      ctx.fillStyle = "#ffd84a"; ctx.font = "18px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText("★", x + Math.cos(a) * 24, y - 48 + Math.sin(a) * 7);
+    }
+  }
+}
+
+function drawPopups() {
+  ctx.font = "bold 26px 'Segoe UI', Arial"; ctx.textAlign = "center";
+  for (const p of popups) {
+    ctx.fillStyle = `rgba(255,216,74,${1 - p.t})`;
+    ctx.fillText(p.text, p.x, p.y - p.t * 30);
+  }
+}
+
+function frame(now) {
+  if (lastT === null) lastT = now;
+  const dt = Math.min((now - lastT) / 1000, 0.05);
+  lastT = now;
+  update(dt);
+  drawScene();
+  for (const t of TREES) drawPalm(t);
+  for (const d of drops) if (d.state === "shake") drawDrop(d);
+  drawMonkey();
+  for (const d of drops) if (d.state !== "shake") drawDrop(d);
+  drawPopups();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ── Keyboard (the remote over Bluetooth, or a real keyboard) ───────────────
+const back = () => window.parent.postMessage({ type: "elda_back" }, "*");
+const KEY_DIR = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
+function ok() {
+  if (phase === "over") { if (performance.now() - overAt > 1500) newGame(); return; }
+  move("swap");
+}
+document.addEventListener("keydown", e => {
+  unlockAudio();
+  ensureTTS();
+  if (KEY_DIR[e.key] || e.key === " ") e.preventDefault();
+  if (e.key === "Escape") { back(); return; }
+  if (e.repeat) return;
+  if (KEY_DIR[e.key]) { move(KEY_DIR[e.key]); return; }
+  if (e.key === "Enter" || e.key === " ") ok();
+});
+
+// ── Gamepad (the IR remote's virtual pad, an 8BitDo, the arcade base) ──────
+function eldaPad() {
+  const pads = [...(navigator.getGamepads?.() || [])].filter(p => p && p.connected);
+  if (pads.length <= 1) return pads[0] || null;
+  const n = Math.max(...pads.map(p => p.buttons.length));
+  return {
+    buttons: Array.from({ length: n }, (_, i) => ({ pressed: pads.some(p => p.buttons[i]?.pressed) })),
+    axes: [0, 1].map(a => pads.reduce((v, p) => Math.abs(p.axes[a] || 0) > Math.abs(v) ? p.axes[a] : v, 0)),
+  };
+}
+let _gpPrev = [], _stickPrev = null;
+function pollGamepad() {
+  const gp = eldaPad();
+  if (gp) {
+    unlockAudio();
+    const hit_ = i => gp.buttons[i]?.pressed && !_gpPrev[i];
+    if (hit_(1) || hit_(9)) back();
+    if (hit_(0)) ok();
+    if (hit_(12)) move(-1);
+    if (hit_(13)) move(1);
+    if (hit_(14)) move(-1);
+    if (hit_(15)) move(1);
+    const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+    const stick = Math.abs(ax) > .5 || Math.abs(ay) > .5
+      ? (Math.abs(ax) > Math.abs(ay) ? (ax < 0 ? -1 : 1) : (ay < 0 ? -1 : 1)) : null;
+    if (stick && stick !== _stickPrev) move(stick);
+    _stickPrev = stick;
+    _gpPrev = gp.buttons.map(b => b.pressed);
+  }
+  requestAnimationFrame(pollGamepad);
+}
+requestAnimationFrame(pollGamepad);
+
+newGame();
+</script>
+</body>
+</html>

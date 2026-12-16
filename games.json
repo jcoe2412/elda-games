@@ -940,5 +940,57 @@
         ]
       }
     ]
+  },
+  {
+    "id": "monkey",
+    "label": "Coconut Monkey",
+    "labels": {
+      "en": "Coconut Monkey",
+      "fr": "Le singe et les cocos",
+      "nl": "Aapje en de kokosnoten"
+    },
+    "description": {
+      "en": "Coconuts fall from the palm trees! When one shakes in the leaves, move the little monkey round the trunk or over to the next tree, and catch the bananas.",
+      "fr": "Des noix de coco tombent des palmiers ! Quand l'une bouge dans les feuilles, faites passer le petit singe de l'autre côté du tronc ou sur l'arbre voisin, et attrapez les bananes.",
+      "nl": "Er vallen kokosnoten uit de palmbomen! Als er een wiebelt in de bladeren, breng het aapje om de stam heen of naar de volgende boom, en vang de bananen."
+    },
+    "thumbnail": "monkey/thumbnail.svg",
+    "options": [
+      {
+        "param": "level",
+        "label": {
+          "en": "Difficulty",
+          "fr": "Difficulté",
+          "nl": "Moeilijkheid"
+        },
+        "default": "easy",
+        "choices": [
+          {
+            "value": "easy",
+            "label": {
+              "en": "Easy: a long warning",
+              "fr": "Facile : on a le temps",
+              "nl": "Makkelijk: veel tijd"
+            }
+          },
+          {
+            "value": "normal",
+            "label": {
+              "en": "Normal",
+              "fr": "Normal",
+              "nl": "Normaal"
+            }
+          },
+          {
+            "value": "hard",
+            "label": {
+              "en": "Hard: quick coconuts, for the grandchildren",
+              "fr": "Difficile : cocos rapides, pour les petits-enfants",
+              "nl": "Moeilijk: snelle kokosnoten, voor de kleinkinderen"
+            }
+          }
+        ]
+      }
+    ]
   }
 ]
