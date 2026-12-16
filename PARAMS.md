@@ -1,9 +1,9 @@
 # Game URL Parameters
 
-All sixteen single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
+All seventeen single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
 `memory/index.html`, `breakout/index.html`, `tetris/index.html`, `puzzle/index.html`,
 `code/index.html`, `naval/index.html`, `sudoku/index.html`, `words/index.html`,
-`eights/index.html`, `mines/index.html`, `peaks/index.html`, `pingpong/index.html` and `snake/index.html`) accept the following
+`eights/index.html`, `mines/index.html`, `peaks/index.html`, `pingpong/index.html`, `snake/index.html` and `hedgehog/index.html`) accept the following
 query-string parameters. Parameters can be combined freely, e.g.:
 
     memory/index.html?lang=fr&voice=0&pairs=4
@@ -271,3 +271,21 @@ level in the browser (`localStorage`, key `elda_snake_best_<level>`). Everything
 | Parameter | Value | Effect |
 |-----------|-------|--------|
 | `level`   | `easy` *(default)* / `normal` / `hard` | easy: 4 → 5.5 steps a second, the snake comes out the other side of an edge; normal: 5.5 → 9, edges stop it; hard: 7.5 → 13, edges stop it |
+
+---
+
+### Hungry Hedgehog-specific behaviour
+
+"Le hérisson gourmand" (fr) / "De hongerige egel" (nl): our own maze-chase game. A hedgehog walks a
+garden of hedges, eating berries (10 points); wasps fly out of their paper nest in the middle, one
+after the other, and chase it. The four arrows steer (classic remote only); a press is remembered and
+taken at the next crossing, and turning back works at once. A golden pear (one in each corner, 50
+points) makes the hedgehog roll up into a spiky ball for a few seconds: the wasps turn pale and flee,
+and a wasp it touches flies back to the nest (200, then 400, 800 … in one roll). Three lives; when
+all the berries are eaten the next garden starts with slightly faster wasps. The best score is kept
+per level in the browser (`localStorage`, key `elda_hedgehog_best_<level>`). The three characters are
+Gemini pictures, cut out (`hedgehog.webp`, `ball.webp`, `wasp.webp`); the garden is drawn in code.
+
+| Parameter | Value | Effect |
+|-----------|-------|--------|
+| `level`   | `easy` *(default)* / `normal` / `hard` | easy: 2 slow wasps that follow the hedgehog, a 10 s ball; normal: 3 wasps, one cuts it off ahead, 7 s; hard: 4 quick wasps, two cut it off, 5.5 s |

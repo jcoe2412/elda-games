@@ -76,4 +76,5 @@ EldaRemote to add: see [`online/README.md`](online/README.md).
 - `peaks/` (Tri-Peaks / Trois sommets / Drie toppen: card solitaire)
 - `pingpong/` (Ping-pong against the computer, ↑ ↓ and OK only)
 - `snake/` (Snake / Le serpent / De slang, the four arrows)
+- `hedgehog/` (Hungry Hedgehog / Le hérisson gourmand / De hongerige egel: maze chase)
 - `online/connect4/` (2-player, see above)

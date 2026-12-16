@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Hungry Hedgehog</title>
+<style>
+  :root {
+    --bg:     #0e0e1c;
+    --green:  #22bb33;
+    --red:    #dd2200;
+    --yellow: #ddaa00;
+    --dim:    #666;
+    --text:   #e0e0e0;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: radial-gradient(ellipse at 50% 40%, #23233f 0%, var(--bg) 75%);
+    color: var(--text);
+    font-family: 'Segoe UI', Arial, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; user-select: none;
+  }
+  #game { display: flex; flex-direction: column; align-items: center; gap: 0.7rem; padding: 0.5rem; }
+  h1 { font-size: 3rem; font-weight: 900; letter-spacing: .04em; }
+  #status {
+    font-size: 2rem; font-weight: 700; min-height: 2.5rem;
+    text-align: center; letter-spacing: .02em; transition: color .25s;
+  }
+  #status.idle    { color: var(--dim); }
+  #status.waiting { color: var(--yellow); }
+  #status.win     { color: var(--green); }
+  #status.lose    { color: var(--red); }
+  #board {
+    width: min(88vw, 132vh);
+    aspect-ratio: 780 / 440;
+    border-radius: 14px;
+    box-shadow: 0 10px 34px rgba(0,0,0,.6);
+    display: block;
+  }
+  #meta { display: flex; align-items: center; gap: 1.5rem; color: var(--dim); font-size: 1.1rem; }
+  #score { color: var(--text); font-weight: 600; }
+  #lives { color: #e0262b; letter-spacing: .15em; }
+</style>
+</head>
+<body>
+<div id="game">
+  <h1 id="title-el"></h1>
+  <div id="status" class="idle"></div>
+  <canvas id="board" width="780" height="440"></canvas>
+  <div id="meta">
+    <span id="score"></span>
+    <span id="lives"></span>
+    <span id="best"></span>
+    <span id="hint"></span>
+  </div>
+</div>
+
+<script>
+// ── Parameters ────────────────────────────────────────────────────────────
+// ?lang=en (default) | fr | nl     ?voice=0 silences speech     ?level=easy (default) | normal | hard
+const PARAMS = new URLSearchParams(location.search);
+const LANG = (() => {
+  const l = (PARAMS.get("lang") || "en").split(/[-_]/)[0].toLowerCase();
+  return ["fr", "nl"].includes(l) ? l : "en";
+})();
+
+const T = {
+  en: {
+    title:      "Hungry Hedgehog",
+    ready:      "Press an arrow to start",
+    caught:     "Ouch, a wasp!",
+    cleared:    "All the berries! Next garden…",
+    over:       "Game over",
+    record:     "New record! 🎉",
+    pressAgain: "Press OK to play again",
+    hint:       "← ↑ → ↓  walk",
+    score:      (n) => `Score: ${n}`,
+    best:       (n) => `Best: ${n}`,
+  },
+  fr: {
+    title:      "Le hérisson gourmand",
+    ready:      "Appuyez sur une flèche pour commencer",
+    caught:     "Aïe, une guêpe !",
+    cleared:    "Toutes les baies ! Jardin suivant…",
+    over:       "Partie terminée",
+    record:     "Nouveau record ! 🎉",
+    pressAgain: "Appuyez sur OK pour rejouer",
+    hint:       "← ↑ → ↓  marcher",
+    score:      (n) => `Score : ${n}`,
+    best:       (n) => `Record : ${n}`,
+  },
+  nl: {
+    title:      "De hongerige egel",
+    ready:      "Druk op een pijltje om te beginnen",
+    caught:     "Au, een wesp!",
+    cleared:    "Alle bessen! Volgende tuin…",
+    over:       "Spel afgelopen",
+    record:     "Nieuw record! 🎉",
+    pressAgain: "Druk op OK om opnieuw te spelen",
+    hint:       "← ↑ → ↓  lopen",
+    score:      (n) => `Score: ${n}`,
+    best:       (n) => `Record: ${n}`,
+  },
+}[LANG];
+
+// ── Text-to-speech ────────────────────────────────────────────────────────
+const VOICE = PARAMS.get("voice") !== "0";
+const SPEECH_LANG = { en: "en-US", fr: "fr-FR", nl: "nl-NL" }[LANG];
+
+const TV = {
+  en: {
+    ready:   "Walk the hedgehog with the arrows and eat all the berries. Watch out for the wasps! A golden pear makes the hedgehog roll up into a spiky ball: then the wasps fly away.",
+    cleared: "Well done, all the berries are eaten!",
+    over:    "Game over. Well played!",
+    record:  "Well done, that's a new record!",
+    pressAgain: "Press OK to play again.",
+  },
+  fr: {
+    ready:   "Faites marcher le hérisson avec les flèches et mangez toutes les baies. Attention aux guêpes ! Une poire dorée fait rouler le hérisson en boule piquante : alors les guêpes s'enfuient.",
+    cleared: "Bravo, toutes les baies sont mangées !",
+    over:    "Partie terminée. Bien joué !",
+    record:  "Bravo, c'est un nouveau record !",
+    pressAgain: "Appuyez sur OK pour rejouer.",
+  },
+  nl: {
+    ready:   "Laat de egel lopen met de pijltjes en eet alle bessen op. Pas op voor de wespen! Een gouden peer laat de egel oprollen tot een stekelbal: dan vluchten de wespen.",
+    cleared: "Goed zo, alle bessen zijn op!",
+    over:    "Spel afgelopen. Goed gespeeld!",
+    record:  "Goed zo, dat is een nieuw record!",
+    pressAgain: "Druk op OK om opnieuw te spelen.",
+  },
+}[LANG];
+
+let _voice = null, _ttsReady = false;
+function _pickVoice() {
+  const vv = window.speechSynthesis.getVoices();
+  _voice = vv.find(v => v.lang === SPEECH_LANG  && v.localService)
+        || vv.find(v => v.lang.startsWith(LANG) && v.localService)
+        || vv.find(v => v.lang === SPEECH_LANG)
+        || vv.find(v => v.lang.startsWith(LANG))
+        || null;
+}
+function ensureTTS() {
+  if (!VOICE || _ttsReady || !window.speechSynthesis) return;
+  _ttsReady = true;
+  const init = () => {
+    _pickVoice();
+    for (const text of Object.values(TV)) {
+      const u = new SpeechSynthesisUtterance(text);
+      if (_voice) u.voice = _voice;
+      u.lang = SPEECH_LANG; u.volume = 0; u.rate = 1.5;
+      window.speechSynthesis.speak(u);
+    }
+  };
+  if (window.speechSynthesis.getVoices().length) init();
+  else window.speechSynthesis.addEventListener('voiceschanged', init, { once: true });
+}
+
+// Inside EldaTV the TV speaks for the game (its browser has no voice); see PARAMS.md.
+const EldaHostSpeech = (() => {
+  let available = false, seq = 0;
+  const pending = new Map();
+  const settleAll = () => { pending.forEach(r => r()); pending.clear(); };
+  window.addEventListener("message", (e) => {
+    if (e.source !== window.parent || window.parent === window) return;
+    const d = e.data || {};
+    if (d.type === "elda_host" && d.speech) available = true;
+    else if (d.type === "elda_spoken" && pending.has(d.id)) { pending.get(d.id)(); pending.delete(d.id); }
+  });
+  if (window.parent !== window) window.parent.postMessage({ type: "elda_hello" }, "*");
+  function speak(text) {
+    settleAll();
+    const id = ++seq;
+    return new Promise(resolve => {
+      pending.set(id, resolve);
+      window.parent.postMessage({ type: "elda_speak", id, text }, "*");
+      setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve(); } }, 10000);
+    });
+  }
+  return { get available() { return available; }, speak };
+})();
+
+function speak(text) {
+  if (VOICE && EldaHostSpeech.available) return EldaHostSpeech.speak(text);
+  if (!VOICE || !window.speechSynthesis) return Promise.resolve();
+  window.speechSynthesis.cancel();
+  return new Promise(resolve => {
+    const u = new SpeechSynthesisUtterance(text);
+    if (_voice) u.voice = _voice;
+    u.lang = SPEECH_LANG; u.rate = 1.05; u.volume = 1.0;
+    u.onend = resolve; u.onerror = resolve;
+    window.speechSynthesis.speak(u);
+  });
+}
+
+// ── Audio ──────────────────────────────────────────────────────────────────
+let audioCtx = null;
+function getCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+function unlockAudio() { if (audioCtx?.state === "suspended") audioCtx.resume(); }
+function beep(freq, type, duration, volume = 0.35, startDelay = 0) {
+  try {
+    const ctx = getCtx(), osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = type; osc.frequency.value = freq;
+    const t = ctx.currentTime + startDelay;
+    gain.gain.setValueAtTime(volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    osc.start(t); osc.stop(t + duration);
+  } catch (_) {}
+}
+let _munch = 0;
+function playBerry()  { _munch ^= 1; beep(_munch ? 660 : 590, "triangle", .045, .18); }
+function playPear()   { [523, 659, 784].forEach((f, i) => beep(f, "sine", .14, .3, i * .07)); }
+function playBounce() { beep(300, "square", .06, .25); beep(900, "sine", .12, .25, .05); }
+function playCaught() { beep(500, "sawtooth", .12, .25); beep(330, "sawtooth", .2, .25, .1); beep(200, "sawtooth", .35, .25, .25); }
+function playClear()  { [[523,0],[659,.14],[784,.28],[1046,.42]].forEach(([f,d]) => beep(f,"sine",.28,.4,d)); }
+
+// ── Pictures (made with Gemini, cut out) ───────────────────────────────────
+const IMG = {};
+for (const n of ["hedgehog", "ball", "wasp"]) { IMG[n] = new Image(); IMG[n].src = n + ".webp"; }
+const ready = img => img.complete && img.naturalWidth > 0;
+
+// ── The garden ─────────────────────────────────────────────────────────────
+// # hedge   . berry   o golden pear   N wasps' nest   - nest door (wasps only)   H hedgehog start
+const MAP = [
+  "#####################",
+  "#o.......###.......o#",
+  "#.##.###.###.###.##.#",
+  "#...................#",
+  "#.##.#.###-###.#.##.#",
+  "#....#.##NNN##.#....#",
+  "#.##.#.#######.#.##.#",
+  "#.........H.........#",
+  "#.##.###.###.###.##.#",
+  "#o.......###.......o#",
+  "#####################",
+];
+const W = 780, H = 440;
+const ROWS = MAP.length, COLS = MAP[0].length, CELL = 36;
+const OX = (W - COLS * CELL) / 2, OY = (H - ROWS * CELL) / 2;
+const at = (x, y) => (y < 0 || y >= ROWS || x < 0 || x >= COLS) ? "#" : MAP[y][x];
+const NEST_DOOR = { x: 10, y: 4 }, NEST_OUT = { x: 10, y: 3 }, NEST_IN = { x: 10, y: 5 };
+const NEST_SEATS = [{ x: 10, y: 5 }, { x: 9, y: 5 }, { x: 11, y: 5 }, { x: 10, y: 5 }];
+
+// Strength: hog / wasp = cells a second; wasps = how many; wander = how often a wasp picks a
+// random way instead of the shortest one; ahead = how many wasps aim a few steps in front of the
+// hedgehog to cut it off (the others follow it); roll = seconds the hedgehog stays a ball.
+// A wasp that only follows rarely catches the faster hedgehog, and one that wanders a lot is hard
+// to foresee, so easy has followers that seldom wander, and the cutting-off wasps make it hard.
+const LEVELS = {
+  easy:   { hog: 4.8, wasp: 2.6, wasps: 2, wander: 0.12, ahead: 0, roll: 10 },
+  normal: { hog: 5.0, wasp: 3.8, wasps: 3, wander: 0.12, ahead: 1, roll: 7 },
+  hard:   { hog: 5.4, wasp: 4.8, wasps: 4, wander: 0.08, ahead: 2, roll: 5.5 },
+};
+const LEVEL_NAME = LEVELS[PARAMS.get("level")] ? PARAMS.get("level") : "easy";
+const LEVEL = LEVELS[LEVEL_NAME];
+const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+const OPPOSITE = { up: "down", down: "up", left: "right", right: "left" };
+const START_LIVES = 3;
+
+// ── State ──────────────────────────────────────────────────────────────────
+let food = [];                    // food[y][x] = "." | "o" | ""
+let foodLeft = 0;
+let hog, wasps = [];
+let want = null;                  // the last arrow pressed: taken at the next crossing
+let score = 0, lives = START_LIVES, round = 1, best = 0, chain = 0;
+let phase = "ready";              // ready | playing | caught | cleared | over
+let rollLeft = 0, phaseTimer = 0, playTime = 0, lastT = null, overAt = 0;
+let floaters = [];                // little "+200" texts
+
+const BEST_KEY = "elda_hedgehog_best_" + LEVEL_NAME;
+try { best = parseInt(localStorage.getItem(BEST_KEY) || "0", 10) || 0; } catch (_) {}
+
+// ── DOM ────────────────────────────────────────────────────────────────────
+const statusEl = document.getElementById("status");
+const canvas   = document.getElementById("board");
+const ctx      = canvas.getContext("2d");
+document.getElementById("title-el").textContent = T.title;
+document.getElementById("hint").textContent     = T.hint;
+function setStatus(text, cls) { statusEl.textContent = text; statusEl.className = cls; }
+function updateMeta() {
+  document.getElementById("score").textContent = T.score(score);
+  document.getElementById("lives").textContent = "♥".repeat(Math.max(0, lives)) + "♡".repeat(START_LIVES - Math.max(0, lives));
+  document.getElementById("best").textContent  = T.best(best);
+}
+
+// ── Moving on the grid ─────────────────────────────────────────────────────
+// A mover stands on cell (x, y) going to (tx, ty); p = how far (0 … 1).
+function mover(x, y, speed) { return { x, y, tx: x, ty: y, p: 0, dir: null, face: "right", speed }; }
+const posX = m => m.x + (m.tx - m.x) * m.p, posY = m => m.y + (m.ty - m.y) * m.p;
+const hogCan  = (x, y) => !"#-N".includes(at(x, y));
+function waspCan(w, x, y) {
+  const c = at(x, y);
+  if (c === "#") return false;
+  if (c === "-" || c === "N") return w.mode === "home" || w.mode === "leaving";
+  return true;
+}
+function setGoing(m, d) {
+  m.dir = d; m.tx = m.x + DIRS[d][0]; m.ty = m.y + DIRS[d][1];
+  if (d === "left" || d === "right") m.face = d;
+}
+
+// Shortest number of steps from every cell to (gx, gy), for a wasp's rules.
+function distances(w, gx, gy) {
+  const d = Array.from({ length: ROWS }, () => new Array(COLS).fill(Infinity));
+  d[gy][gx] = 0;
+  const q = [[gx, gy]];
+  while (q.length) {
+    const [x, y] = q.shift();
+    for (const k in DIRS) {
+      const nx = x + DIRS[k][0], ny = y + DIRS[k][1];
+      if (waspCan(w, nx, ny) && d[ny][nx] === Infinity) { d[ny][nx] = d[y][x] + 1; q.push([nx, ny]); }
+    }
+  }
+  return d;
+}
+
+// ── Game flow ──────────────────────────────────────────────────────────────
+function fillFood() {
+  food = MAP.map(r => [...r].map(c => (c === "." || c === "o") ? c : ""));
+  foodLeft = food.flat().filter(Boolean).length;
+}
+
+function placeActors() {
+  const roundBoost = 1 + (round - 1) * 0.07;
+  hog = mover(10, 7, LEVEL.hog);
+  hog.face = "right";
+  wasps = [];
+  for (let i = 0; i < LEVEL.wasps; i++) {
+    const s = NEST_SEATS[i];
+    const w = mover(s.x, s.y, LEVEL.wasp * Math.min(1.35, roundBoost));
+    w.mode = "waiting"; w.release = 1.2 + i * 3.2; w.id = i; w.face = i % 2 ? "left" : "right";
+    wasps.push(w);
+  }
+  want = null; rollLeft = 0; chain = 0; playTime = 0;
+}
+
+function newGame() {
+  ensureTTS();
+  score = 0; lives = START_LIVES; round = 1;
+  fillFood(); placeActors();
+  phase = "ready"; floaters = [];
+  updateMeta();
+  setStatus(T.ready, "waiting");
+  speak(TV.ready);
+}
+
+function press(d) {
+  if (phase === "over" || phase === "caught" || phase === "cleared") { if (phase !== "over") want = d; return; }
+  want = d;
+  if (phase === "ready") { phase = "playing"; setStatus("", "idle"); }
+  // turning back can be done at once, even between two crossings
+  if (hog.dir && d === OPPOSITE[hog.dir] && hog.p > 0) {
+    [hog.x, hog.tx] = [hog.tx, hog.x]; [hog.y, hog.ty] = [hog.ty, hog.y];
+    hog.p = 1 - hog.p; hog.dir = d; if (d === "left" || d === "right") hog.face = d;
+  }
+}
+
+function eat(x, y) {
+  const f = food[y][x];
+  if (!f) return;
+  food[y][x] = ""; foodLeft--;
+  if (f === ".") { score += 10; playBerry(); }
+  else {
+    score += 50; playPear();
+    rollLeft = LEVEL.roll; chain = 0;
+    for (const w of wasps) if (w.mode === "chase") { w.mode = "scared"; if (w.p > 0) { [w.x, w.tx] = [w.tx, w.x]; [w.y, w.ty] = [w.ty, w.y]; w.p = 1 - w.p; w.dir = OPPOSITE[w.dir]; } }
+  }
+  updateMeta();
+  if (foodLeft === 0) roundCleared();
+}
+
+function stepHog(dt) {
+  if (!hog.dir && !want) return;
+  if (hog.p === 0 || !hog.dir) {
+    if (want && hogCan(hog.x + DIRS[want][0], hog.y + DIRS[want][1])) setGoing(hog, want);
+    else if (hog.dir && hogCan(hog.x + DIRS[hog.dir][0], hog.y + DIRS[hog.dir][1])) setGoing(hog, hog.dir);
+    else { hog.tx = hog.x; hog.ty = hog.y; return; }            // a hedge: stand still
+  }
+  hog.p += hog.speed * dt;
+  while (hog.p >= 1) {
+    hog.p -= 1; hog.x = hog.tx; hog.y = hog.ty;
+    eat(hog.x, hog.y);
+    if (phase !== "playing") { hog.p = 0; return; }
+    if (want && hogCan(hog.x + DIRS[want][0], hog.y + DIRS[want][1])) setGoing(hog, want);
+    else if (hogCan(hog.x + DIRS[hog.dir][0], hog.y + DIRS[hog.dir][1])) setGoing(hog, hog.dir);
+    else { hog.tx = hog.x; hog.ty = hog.y; hog.p = 0; return; }
+  }
+}
+
+// Where a chasing wasp aims: at the hedgehog, or (the cutting-off ones) up to 4 steps in front of it.
+function waspGoal(w) {
+  const hx = Math.round(posX(hog)), hy = Math.round(posY(hog));
+  if (w.id % 2 === 0 || w.id > 2 * LEVEL.ahead - 1 || !hog.dir) return { x: hx, y: hy };
+  let gx = hx, gy = hy;
+  for (let k = 0; k < 4; k++) {
+    const nx = gx + DIRS[hog.dir][0], ny = gy + DIRS[hog.dir][1];
+    if (!hogCan(nx, ny)) break;
+    gx = nx; gy = ny;
+  }
+  return { x: gx, y: gy };
+}
+
+function chooseWaspWay(w) {
+  const ways = Object.keys(DIRS).filter(k => waspCan(w, w.x + DIRS[k][0], w.y + DIRS[k][1]));
+  let options = ways.filter(k => k !== OPPOSITE[w.dir]);
+  if (!options.length) options = ways;
+  if (!options.length) return null;
+  let goal;
+  if (w.mode === "leaving") goal = NEST_OUT;
+  else if (w.mode === "home") goal = NEST_IN;
+  else goal = waspGoal(w);
+  const d = distances(w, goal.x, goal.y);
+  const val = k => d[w.y + DIRS[k][1]][w.x + DIRS[k][0]];
+  if (w.mode === "scared") {
+    if (Math.random() < 0.3) return options[Math.floor(Math.random() * options.length)];
+    return options.reduce((a, b) => val(b) > val(a) ? b : a);
+  }
+  if (w.mode === "chase" && Math.random() < LEVEL.wander) return options[Math.floor(Math.random() * options.length)];
+  return options.reduce((a, b) => val(b) < val(a) ? b : a);
+}
+
+function stepWasp(w, dt) {
+  if (w.mode === "waiting") {
+    w.release -= dt;
+    w.bob = (w.bob || 0) + dt;
+    if (w.release <= 0) w.mode = "leaving";
+    else return;
+  }
+  const speed = w.mode === "home" ? w.speed * 2.2 : w.mode === "scared" ? w.speed * 0.6 : w.speed;
+  if (w.p === 0) {
+    const d = chooseWaspWay(w);
+    if (!d) return;
+    setGoing(w, d);
+  }
+  w.p += speed * dt;
+  while (w.p >= 1) {
+    w.p -= 1; w.x = w.tx; w.y = w.ty;
+    if (w.mode === "leaving" && w.x === NEST_OUT.x && w.y === NEST_OUT.y) w.mode = rollLeft > 0 ? "scared" : "chase";
+    if (w.mode === "home" && w.x === NEST_IN.x && w.y === NEST_IN.y) { w.mode = "waiting"; w.release = 2.5; w.p = 0; w.dir = null; return; }
+    const d = chooseWaspWay(w);
+    if (!d) { w.p = 0; return; }
+    setGoing(w, d);
+  }
+}
+
+function checkTouch() {
+  const hx = posX(hog), hy = posY(hog);
+  for (const w of wasps) {
+    if (w.mode === "home" || w.mode === "waiting" || w.mode === "leaving") continue;
+    if (Math.hypot(posX(w) - hx, posY(w) - hy) > 0.62) continue;
+    if (rollLeft > 0) {
+      chain++;
+      const pts = 100 * Math.pow(2, chain);                       // 200, 400, 800 …
+      score += pts; updateMeta(); playBounce();
+      floaters.push({ x: posX(w), y: posY(w), text: "+" + pts, t: 0 });
+      w.mode = "home";
+    } else {
+      caught();
+      return;
+    }
+  }
+}
+
+function caught() {
+  lives--; updateMeta(); playCaught();
+  if (lives <= 0) { gameOver(); return; }
+  phase = "caught"; phaseTimer = 1.6;
+  setStatus(T.caught, "lose");
+}
+
+function roundCleared() {
+  phase = "cleared"; phaseTimer = 2.4;
+  playClear(); setStatus(T.cleared, "win"); speak(TV.cleared);
+}
+
+function gameOver() {
+  phase = "over"; overAt = performance.now();
+  const record = score > best;
+  if (record) {
+    best = score;
+    try { localStorage.setItem(BEST_KEY, String(best)); } catch (_) {}
+    updateMeta();
+    setStatus(T.record, "win"); speak(TV.record);
+  } else { setStatus(T.over, "lose"); speak(TV.over); }
+  setTimeout(() => { if (phase === "over") { setStatus(T.pressAgain, "idle"); speak(TV.pressAgain); } }, 2600);
+}
+
+function update(dt) {
+  floaters.forEach(f => f.t += dt); floaters = floaters.filter(f => f.t < 1.2);
+  if (phase === "caught" || phase === "cleared") {
+    phaseTimer -= dt;
+    if (phaseTimer <= 0) {
+      if (phase === "cleared") { round++; fillFood(); }
+      placeActors();
+      phase = "playing"; setStatus("", "idle");
+    }
+    return;
+  }
+  if (phase !== "playing") return;
+  playTime += dt;
+  if (rollLeft > 0) {
+    rollLeft -= dt;
+    if (rollLeft <= 0) { rollLeft = 0; for (const w of wasps) if (w.mode === "scared") w.mode = "chase"; }
+  }
+  stepHog(dt);
+  if (phase !== "playing") return;
+  for (const w of wasps) stepWasp(w, dt);
+  checkTouch();
+}
+
+// ── Render ─────────────────────────────────────────────────────────────────
+let gardenCache = null;
+function drawGarden() {
+  if (!gardenCache) {
+    gardenCache = document.createElement("canvas");
+    gardenCache.width = W; gardenCache.height = H;
+    const c = gardenCache.getContext("2d");
+    c.fillStyle = "#2e5e22"; c.fillRect(0, 0, W, H);
+    // gravel paths
+    c.fillStyle = "#e9dcbc"; c.fillRect(OX, OY, COLS * CELL, ROWS * CELL);
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 900; i++) {
+      c.fillStyle = `rgba(120,100,70,${.08 + rnd() * .12})`;
+      c.beginPath(); c.arc(OX + rnd() * COLS * CELL, OY + rnd() * ROWS * CELL, .8 + rnd() * 1.4, 0, Math.PI * 2); c.fill();
+    }
+    // hedges: each hedge cell joins its hedge neighbours, then leafy bumps on top
+    const isH = (x, y) => at(x, y) === "#";
+    const px = x => OX + x * CELL, py = y => OY + y * CELL;
+    c.fillStyle = "#3f8a2c";
+    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+      if (!isH(x, y)) continue;
+      const m = 3;
+      const l = isH(x - 1, y) ? 0 : m, r = isH(x + 1, y) ? 0 : m, t = isH(x, y - 1) ? 0 : m, b = isH(x, y + 1) ? 0 : m;
+      c.beginPath(); c.roundRect ? c.roundRect(px(x) + l, py(y) + t, CELL - l - r, CELL - t - b, 9) : c.rect(px(x) + l, py(y) + t, CELL - l - r, CELL - t - b); c.fill();
+    }
+    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+      if (!isH(x, y)) continue;
+      for (let k = 0; k < 5; k++) {
+        const bx = px(x) + 7 + rnd() * (CELL - 14), by = py(y) + 7 + rnd() * (CELL - 14);
+        c.fillStyle = k % 2 ? "#56a83c" : "#4a9a33";
+        c.beginPath(); c.arc(bx, by, 5 + rnd() * 4, 0, Math.PI * 2); c.fill();
+      }
+      c.fillStyle = "rgba(190,240,140,.35)";
+      c.beginPath(); c.arc(px(x) + 10 + rnd() * 14, py(y) + 9 + rnd() * 8, 2.5, 0, Math.PI * 2); c.fill();
+    }
+    // the wasps' paper nest and its door
+    c.fillStyle = "#cbbfa8";
+    c.beginPath(); c.roundRect ? c.roundRect(px(9) + 2, py(5) + 3, CELL * 3 - 4, CELL - 6, 14) : c.rect(px(9), py(5), CELL * 3, CELL); c.fill();
+    c.strokeStyle = "rgba(110,95,70,.45)"; c.lineWidth = 1.5;
+    for (let i = 0; i < 9; i++) {
+      const hx = px(9) + 12 + i * 11, hy = py(5) + CELL / 2 + (i % 2 ? 5 : -5);
+      c.beginPath();
+      for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; c.lineTo(hx + 5 * Math.cos(a), hy + 5 * Math.sin(a)); }
+      c.closePath(); c.stroke();
+    }
+    c.fillStyle = "#7a5a3a"; c.fillRect(px(10) + 4, py(4) + CELL / 2 - 3, CELL - 8, 6);
+  }
+  ctx.drawImage(gardenCache, 0, 0);
+}
+
+const cx = x => OX + (x + .5) * CELL, cy = y => OY + (y + .5) * CELL;
+
+function drawFood(now) {
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const f = food[y][x];
+    if (!f) continue;
+    const X = cx(x), Y = cy(y);
+    if (f === ".") {
+      ctx.fillStyle = "#b3193a";
+      ctx.beginPath(); ctx.arc(X, Y, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.6)";
+      ctx.beginPath(); ctx.arc(X - 1.6, Y - 1.8, 1.6, 0, Math.PI * 2); ctx.fill();
+    } else {
+      const s = 1 + Math.sin(now / 220) * .08;
+      ctx.save(); ctx.translate(X, Y + 2); ctx.scale(s, s);
+      ctx.shadowColor = "rgba(255,210,60,.9)"; ctx.shadowBlur = 12;
+      const g = ctx.createRadialGradient(-3, -2, 1, 0, 0, 13);
+      g.addColorStop(0, "#fff2a0"); g.addColorStop(.6, "#f2c22e"); g.addColorStop(1, "#c98f10");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, 4, 10, 0, Math.PI * 2); ctx.arc(0, -5, 6.5, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = "#5a3a1e"; ctx.lineWidth = 2.2; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(2, -15); ctx.stroke();
+      ctx.fillStyle = "#3fae3a"; ctx.beginPath(); ctx.ellipse(6, -13, 5, 2.4, -.4, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  }
+}
+
+function drawSprite(img, x, y, size, flip, fallback) {
+  if (!ready(img)) { fallback(); return; }
+  const r = img.naturalWidth / img.naturalHeight;
+  const w = r >= 1 ? size : size * r, h = r >= 1 ? size / r : size;
+  ctx.save(); ctx.translate(x, y);
+  if (flip) ctx.scale(-1, 1);
+  ctx.drawImage(img, -w / 2, -h / 2, w, h);
+  ctx.restore();
+}
+
+function drawHog(now) {
+  const X = cx(posX(hog)), Y = cy(posY(hog));
+  ctx.fillStyle = "rgba(0,0,0,.2)";
+  ctx.beginPath(); ctx.ellipse(X + 2, Y + CELL * .38, CELL * .42, CELL * .12, 0, 0, Math.PI * 2); ctx.fill();
+  const rolled = rollLeft > 0;
+  const blink = rolled && rollLeft < 1.6 && Math.floor(now / 160) % 2;
+  if (rolled && !blink) {
+    const spin = (playTime * 9) * (hog.face === "left" ? -1 : 1);
+    ctx.save(); ctx.translate(X, Y); ctx.rotate(spin);
+    drawSprite(IMG.ball, 0, 0, CELL * 1.2, false, () => {
+      ctx.fillStyle = "#6b4a2e"; ctx.beginPath(); ctx.arc(0, 0, CELL * .45, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#3a2716"; ctx.lineWidth = 2;
+      for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; ctx.beginPath(); ctx.moveTo(Math.cos(a) * CELL * .3, Math.sin(a) * CELL * .3); ctx.lineTo(Math.cos(a) * CELL * .55, Math.sin(a) * CELL * .55); ctx.stroke(); }
+    });
+    ctx.restore();
+    return;
+  }
+  const step = hog.dir && phase === "playing" && (hog.p > 0) ? Math.sin(now / 70) * 1.5 : 0;
+  drawSprite(IMG.hedgehog, X, Y - 3 + step, CELL * 1.45, hog.face === "left", () => {
+    const f = hog.face === "left" ? -1 : 1;
+    ctx.fillStyle = "#6b4a2e"; ctx.beginPath(); ctx.ellipse(X - f * 3, Y, CELL * .42, CELL * .32, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#f0d9b0"; ctx.beginPath(); ctx.ellipse(X + f * 10, Y + 3, CELL * .2, CELL * .16, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(X + f * 17, Y + 3, 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(X + f * 8, Y - 1, 2, 0, Math.PI * 2); ctx.fill();
+  });
+}
+
+function drawWasp(w, now) {
+  let X = cx(posX(w)), Y = cy(posY(w)) + Math.sin(now / 120 + w.id) * 2.5;
+  if (w.mode === "waiting") { X = cx(NEST_SEATS[w.id].x) + (w.id === 3 ? 0 : 0); Y = cy(NEST_SEATS[w.id].y) + Math.sin(now / 200 + w.id * 2) * 3; }
+  const scared = w.mode === "scared", home = w.mode === "home";
+  const flash = scared && rollLeft < 1.6 && Math.floor(now / 160) % 2;
+  ctx.save();
+  if (home) ctx.globalAlpha = .35;
+  if (scared && !flash) ctx.filter = "grayscale(1) brightness(1.25) sepia(.4) hue-rotate(170deg)";
+  drawSprite(IMG.wasp, X, Y, CELL * (w.mode === "waiting" ? .85 : 1.25), w.face === "left", () => {
+    const f = w.face === "left" ? -1 : 1;
+    ctx.fillStyle = scared && !flash ? "#9ec4e8" : "#f6c21c";
+    ctx.beginPath(); ctx.ellipse(X, Y, CELL * .34, CELL * .22, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#222";
+    for (const o of [-5, 3]) ctx.fillRect(X + o * f - 2, Y - CELL * .2, 4, CELL * .4);
+    ctx.fillStyle = "rgba(255,255,255,.7)";
+    ctx.beginPath(); ctx.ellipse(X - f * 2, Y - CELL * .3, 7, 4, -.4 * f, 0, Math.PI * 2); ctx.fill();
+  });
+  ctx.restore();
+  if (scared) {                                         // dizzy little stars
+    ctx.fillStyle = "rgba(255,255,255,.85)";
+    for (let k = 0; k < 3; k++) {
+      const a = now / 300 + k * 2.1;
+      ctx.beginPath(); ctx.arc(X + Math.cos(a) * 12, Y - 18 + Math.sin(a) * 4, 1.8, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
+function drawFloaters() {
+  ctx.font = "800 18px 'Segoe UI', Arial, sans-serif"; ctx.textAlign = "center";
+  for (const f of floaters) {
+    ctx.fillStyle = `rgba(255,255,255,${1 - f.t / 1.2})`;
+    ctx.fillText(f.text, cx(f.x), cy(f.y) - 14 - f.t * 22);
+  }
+}
+
+function frame(now) {
+  if (lastT === null) lastT = now;
+  const dt = Math.min((now - lastT) / 1000, 0.05);
+  lastT = now;
+  update(dt);
+  drawGarden();
+  drawFood(now);
+  for (const w of wasps) if (w.mode === "waiting" || w.mode === "home") drawWasp(w, now);
+  drawHog(now);
+  for (const w of wasps) if (w.mode !== "waiting" && w.mode !== "home") drawWasp(w, now);
+  drawFloaters();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ── Keyboard (the remote over Bluetooth, or a real keyboard) ───────────────
+const back = () => window.parent.postMessage({ type: "elda_back" }, "*");
+const KEY_DIR = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
+function again() { if (phase === "over" && performance.now() - overAt > 1500) newGame(); }
+document.addEventListener("keydown", e => {
+  unlockAudio();
+  ensureTTS();
+  if (KEY_DIR[e.key] || e.key === " ") e.preventDefault();
+  if (e.key === "Escape") { back(); return; }
+  if (KEY_DIR[e.key]) { press(KEY_DIR[e.key]); return; }
+  if (e.key === "Enter" || e.key === " ") again();
+});
+
+// ── Gamepad (the IR remote's virtual pad, an 8BitDo, the arcade base) ──────
+function eldaPad() {
+  const pads = [...(navigator.getGamepads?.() || [])].filter(p => p && p.connected);
+  if (pads.length <= 1) return pads[0] || null;
+  const n = Math.max(...pads.map(p => p.buttons.length));
+  return {
+    buttons: Array.from({ length: n }, (_, i) => ({ pressed: pads.some(p => p.buttons[i]?.pressed) })),
+    axes: [0, 1].map(a => pads.reduce((v, p) => Math.abs(p.axes[a] || 0) > Math.abs(v) ? p.axes[a] : v, 0)),
+  };
+}
+let _gpPrev = [], _stickPrev = null;
+function pollGamepad() {
+  const gp = eldaPad();
+  if (gp) {
+    unlockAudio();
+    const hit = i => gp.buttons[i]?.pressed && !_gpPrev[i];
+    if (hit(1) || hit(9)) back();
+    if (hit(0)) again();
+    if (hit(12)) press("up");
+    if (hit(13)) press("down");
+    if (hit(14)) press("left");
+    if (hit(15)) press("right");
+    const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+    const stick = Math.abs(ax) > .5 || Math.abs(ay) > .5
+      ? (Math.abs(ax) > Math.abs(ay) ? (ax < 0 ? "left" : "right") : (ay < 0 ? "up" : "down")) : null;
+    if (stick && stick !== _stickPrev) press(stick);
+    _stickPrev = stick;
+    _gpPrev = gp.buttons.map(b => b.pressed);
+  }
+  requestAnimationFrame(pollGamepad);
+}
+requestAnimationFrame(pollGamepad);
+
+newGame();
+</script>
+</body>
+</html>

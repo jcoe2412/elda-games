@@ -836,5 +836,57 @@
         ]
       }
     ]
+  },
+  {
+    "id": "hedgehog",
+    "label": "Hungry Hedgehog",
+    "labels": {
+      "en": "Hungry Hedgehog",
+      "fr": "Le hérisson gourmand",
+      "nl": "De hongerige egel"
+    },
+    "description": {
+      "en": "Walk the hedgehog through the garden and eat all the berries, but watch out for the wasps! A golden pear makes it roll up into a spiky ball, and then the wasps flee.",
+      "fr": "Promenez le hérisson dans le jardin et mangez toutes les baies, mais attention aux guêpes ! Une poire dorée le fait rouler en boule piquante, et alors les guêpes s'enfuient.",
+      "nl": "Laat de egel door de tuin lopen en eet alle bessen op, maar pas op voor de wespen! Een gouden peer laat hem oprollen tot een stekelbal, en dan vluchten de wespen."
+    },
+    "thumbnail": "hedgehog/thumbnail.svg",
+    "options": [
+      {
+        "param": "level",
+        "label": {
+          "en": "Difficulty",
+          "fr": "Difficulté",
+          "nl": "Moeilijkheid"
+        },
+        "default": "easy",
+        "choices": [
+          {
+            "value": "easy",
+            "label": {
+              "en": "Easy: two slow wasps",
+              "fr": "Facile : deux guêpes lentes",
+              "nl": "Makkelijk: twee trage wespen"
+            }
+          },
+          {
+            "value": "normal",
+            "label": {
+              "en": "Normal: three wasps",
+              "fr": "Normal : trois guêpes",
+              "nl": "Normaal: drie wespen"
+            }
+          },
+          {
+            "value": "hard",
+            "label": {
+              "en": "Hard: four quick wasps, for the grandchildren",
+              "fr": "Difficile : quatre guêpes rapides, pour les petits-enfants",
+              "nl": "Moeilijk: vier snelle wespen, voor de kleinkinderen"
+            }
+          }
+        ]
+      }
+    ]
   }
 ]
