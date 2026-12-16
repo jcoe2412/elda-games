@@ -888,5 +888,57 @@
         ]
       }
     ]
+  },
+  {
+    "id": "duck",
+    "label": "Mother Duck",
+    "labels": {
+      "en": "Mother Duck",
+      "fr": "Maman cane",
+      "nl": "Moeder eend"
+    },
+    "description": {
+      "en": "Help mother duck bring her five ducklings home: hop across the road between the cars, then across the river, where the current carries her along, between the boats.",
+      "fr": "Aidez maman cane à ramener ses cinq canetons au nid : traversez la route entre les voitures, puis la rivière, où le courant l'emporte, entre les bateaux.",
+      "nl": "Help moeder eend haar vijf eendjes thuis te brengen: spring over de weg tussen de auto's, en dan over de rivier, waar de stroming haar meeneemt, tussen de bootjes."
+    },
+    "thumbnail": "duck/thumbnail.svg",
+    "options": [
+      {
+        "param": "level",
+        "label": {
+          "en": "Difficulty",
+          "fr": "Difficulté",
+          "nl": "Moeilijkheid"
+        },
+        "default": "easy",
+        "choices": [
+          {
+            "value": "easy",
+            "label": {
+              "en": "Easy: quiet road",
+              "fr": "Facile : route calme",
+              "nl": "Makkelijk: rustige weg"
+            }
+          },
+          {
+            "value": "normal",
+            "label": {
+              "en": "Normal",
+              "fr": "Normal",
+              "nl": "Normaal"
+            }
+          },
+          {
+            "value": "hard",
+            "label": {
+              "en": "Hard: busy road, for the grandchildren",
+              "fr": "Difficile : route chargée, pour les petits-enfants",
+              "nl": "Moeilijk: drukke weg, voor de kleinkinderen"
+            }
+          }
+        ]
+      }
+    ]
   }
 ]

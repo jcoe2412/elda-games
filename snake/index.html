@@ -348,7 +348,7 @@ const cx = x => OX + (x + .5) * CELL, cy = y => OY + (y + .5) * CELL;
 
 function drawApple(now) {
   if (apple.x < 0) return;
-  const pop = Math.min(1, (now - appleBorn) / 220);                 // pops in
+  const pop = Math.max(0, Math.min(1, (now - appleBorn) / 220));     // pops in (never below 0: a negative size would stop the game)
   const bob = Math.sin(now / 300) * 1.5;
   const x = cx(apple.x), y = cy(apple.y) + bob, r = CELL * .44 * (0.4 + 0.6 * pop);
   ctx.fillStyle = "rgba(0,0,0,.18)";

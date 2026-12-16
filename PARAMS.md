@@ -1,9 +1,9 @@
 # Game URL Parameters
 
-All seventeen single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
+All eighteen single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
 `memory/index.html`, `breakout/index.html`, `tetris/index.html`, `puzzle/index.html`,
 `code/index.html`, `naval/index.html`, `sudoku/index.html`, `words/index.html`,
-`eights/index.html`, `mines/index.html`, `peaks/index.html`, `pingpong/index.html`, `snake/index.html` and `hedgehog/index.html`) accept the following
+`eights/index.html`, `mines/index.html`, `peaks/index.html`, `pingpong/index.html`, `snake/index.html`, `hedgehog/index.html` and `duck/index.html`) accept the following
 query-string parameters. Parameters can be combined freely, e.g.:
 
     memory/index.html?lang=fr&voice=0&pairs=4
@@ -289,3 +289,22 @@ Gemini pictures, cut out (`hedgehog.webp`, `ball.webp`, `wasp.webp`); the garden
 | Parameter | Value | Effect |
 |-----------|-------|--------|
 | `level`   | `easy` *(default)* / `normal` / `hard` | easy: 2 slow wasps that follow the hedgehog, a 10 s ball; normal: 3 wasps, one cuts it off ahead, 7 s; hard: 4 quick wasps, two cut it off, 5.5 s |
+
+---
+
+### Mother Duck-specific behaviour
+
+"Maman cane" (fr) / "Moeder eend" (nl): our own road-crossing game. Mother duck brings her five
+ducklings, one at a time, from the field at the bottom to the five nests in the pond's reeds at the
+top: first a road (bikes, cars, a tractor), then a river. Ducks swim, so the river doesn't drown her:
+its current carries her sideways, and the danger there is the boats. Each arrow press is one hop
+(classic remote); ↑ starts the game. From the river's last lane, ↑ takes her into the nearest free
+nest within 1.5 squares; elsewhere the reeds stop her. Being hit costs one of three lives and sends
+her back to the field. Five ducklings home = the next round, a little faster. Points: 10 for each new
+row, 100 a duckling, 500 a round. The best score is kept per level (`localStorage`,
+`elda_duck_best_<level>`). The six pictures (seen from above) are Gemini's, cut out; the scene is drawn
+in code.
+
+| Parameter | Value | Effect |
+|-----------|-------|--------|
+| `level`   | `easy` *(default)* / `normal` / `hard` | how fast everything moves and how much room there is between two vehicles or boats (easy 0.65 × / 4.6 squares, normal 0.9 × / 3.7, hard 1.15 × / 3.0) |

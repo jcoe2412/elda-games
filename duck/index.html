@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Mother Duck</title>
+<style>
+  :root {
+    --bg:     #0e0e1c;
+    --green:  #22bb33;
+    --red:    #dd2200;
+    --yellow: #ddaa00;
+    --dim:    #666;
+    --text:   #e0e0e0;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: radial-gradient(ellipse at 50% 40%, #23233f 0%, var(--bg) 75%);
+    color: var(--text);
+    font-family: 'Segoe UI', Arial, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; user-select: none;
+  }
+  #game { display: flex; flex-direction: column; align-items: center; gap: 0.7rem; padding: 0.5rem; }
+  h1 { font-size: 3rem; font-weight: 900; letter-spacing: .04em; }
+  #status {
+    font-size: 2rem; font-weight: 700; min-height: 2.5rem;
+    text-align: center; letter-spacing: .02em; transition: color .25s;
+  }
+  #status.idle    { color: var(--dim); }
+  #status.waiting { color: var(--yellow); }
+  #status.win     { color: var(--green); }
+  #status.lose    { color: var(--red); }
+  #board {
+    width: min(88vw, 132vh);
+    aspect-ratio: 780 / 440;
+    border-radius: 14px;
+    box-shadow: 0 10px 34px rgba(0,0,0,.6);
+    display: block;
+  }
+  #meta { display: flex; align-items: center; gap: 1.5rem; color: var(--dim); font-size: 1.1rem; }
+  #score { color: var(--text); font-weight: 600; }
+  #lives { color: #e0262b; letter-spacing: .15em; }
+</style>
+</head>
+<body>
+<div id="game">
+  <h1 id="title-el"></h1>
+  <div id="status" class="idle"></div>
+  <canvas id="board" width="780" height="440"></canvas>
+  <div id="meta">
+    <span id="score"></span>
+    <span id="lives"></span>
+    <span id="best"></span>
+    <span id="hint"></span>
+  </div>
+</div>
+
+<script>
+// ── Parameters ────────────────────────────────────────────────────────────
+// ?lang=en (default) | fr | nl     ?voice=0 silences speech     ?level=easy (default) | normal | hard
+const PARAMS = new URLSearchParams(location.search);
+const LANG = (() => {
+  const l = (PARAMS.get("lang") || "en").split(/[-_]/)[0].toLowerCase();
+  return ["fr", "nl"].includes(l) ? l : "en";
+})();
+
+const T = {
+  en: {
+    title:      "Mother Duck",
+    ready:      "Press ↑ to start",
+    hit:        "Bump! Back to the field",
+    home:       "A duckling is home!",
+    cleared:    "All the ducklings are home! 🎉",
+    over:       "Game over",
+    record:     "New record! 🎉",
+    pressAgain: "Press OK to play again",
+    hint:       "← ↑ → ↓  hop",
+    score:      (n) => `Score: ${n}`,
+    best:       (n) => `Best: ${n}`,
+  },
+  fr: {
+    title:      "Maman cane",
+    ready:      "Appuyez sur ↑ pour commencer",
+    hit:        "Boum ! Retour au champ",
+    home:       "Un caneton est au nid !",
+    cleared:    "Tous les canetons sont au nid ! 🎉",
+    over:       "Partie terminée",
+    record:     "Nouveau record ! 🎉",
+    pressAgain: "Appuyez sur OK pour rejouer",
+    hint:       "← ↑ → ↓  sauter",
+    score:      (n) => `Score : ${n}`,
+    best:       (n) => `Record : ${n}`,
+  },
+  nl: {
+    title:      "Moeder eend",
+    ready:      "Druk op ↑ om te beginnen",
+    hit:        "Boem! Terug naar de wei",
+    home:       "Een eendje is in het nest!",
+    cleared:    "Alle eendjes zijn thuis! 🎉",
+    over:       "Spel afgelopen",
+    record:     "Nieuw record! 🎉",
+    pressAgain: "Druk op OK om opnieuw te spelen",
+    hint:       "← ↑ → ↓  springen",
+    score:      (n) => `Score: ${n}`,
+    best:       (n) => `Record: ${n}`,
+  },
+}[LANG];
+
+// ── Text-to-speech ────────────────────────────────────────────────────────
+const VOICE = PARAMS.get("voice") !== "0";
+const SPEECH_LANG = { en: "en-US", fr: "fr-FR", nl: "nl-NL" }[LANG];
+
+const TV = {
+  en: {
+    ready:   "Help mother duck bring her five ducklings to the nest in the pond. Hop with the arrows: first across the road, watch the cars! Then across the river: the current carries her along, watch the boats!",
+    cleared: "Well done, all five ducklings are home!",
+    over:    "Game over. Well played!",
+    record:  "Well done, that's a new record!",
+    pressAgain: "Press OK to play again.",
+  },
+  fr: {
+    ready:   "Aidez maman cane à ramener ses cinq canetons au nid, dans l'étang. Sautez avec les flèches : d'abord la route, attention aux voitures ! Puis la rivière : le courant l'emporte, attention aux bateaux !",
+    cleared: "Bravo, les cinq canetons sont au nid !",
+    over:    "Partie terminée. Bien joué !",
+    record:  "Bravo, c'est un nouveau record !",
+    pressAgain: "Appuyez sur OK pour rejouer.",
+  },
+  nl: {
+    ready:   "Help moeder eend haar vijf eendjes naar het nest in de vijver te brengen. Spring met de pijltjes: eerst over de weg, pas op voor de auto's! Dan over de rivier: de stroming neemt haar mee, pas op voor de bootjes!",
+    cleared: "Goed zo, alle vijf de eendjes zijn thuis!",
+    over:    "Spel afgelopen. Goed gespeeld!",
+    record:  "Goed zo, dat is een nieuw record!",
+    pressAgain: "Druk op OK om opnieuw te spelen.",
+  },
+}[LANG];
+
+let _voice = null, _ttsReady = false;
+function _pickVoice() {
+  const vv = window.speechSynthesis.getVoices();
+  _voice = vv.find(v => v.lang === SPEECH_LANG  && v.localService)
+        || vv.find(v => v.lang.startsWith(LANG) && v.localService)
+        || vv.find(v => v.lang === SPEECH_LANG)
+        || vv.find(v => v.lang.startsWith(LANG))
+        || null;
+}
+function ensureTTS() {
+  if (!VOICE || _ttsReady || !window.speechSynthesis) return;
+  _ttsReady = true;
+  const init = () => {
+    _pickVoice();
+    for (const text of Object.values(TV)) {
+      const u = new SpeechSynthesisUtterance(text);
+      if (_voice) u.voice = _voice;
+      u.lang = SPEECH_LANG; u.volume = 0; u.rate = 1.5;
+      window.speechSynthesis.speak(u);
+    }
+  };
+  if (window.speechSynthesis.getVoices().length) init();
+  else window.speechSynthesis.addEventListener('voiceschanged', init, { once: true });
+}
+
+// Inside EldaTV the TV speaks for the game (its browser has no voice); see PARAMS.md.
+const EldaHostSpeech = (() => {
+  let available = false, seq = 0;
+  const pending = new Map();
+  const settleAll = () => { pending.forEach(r => r()); pending.clear(); };
+  window.addEventListener("message", (e) => {
+    if (e.source !== window.parent || window.parent === window) return;
+    const d = e.data || {};
+    if (d.type === "elda_host" && d.speech) available = true;
+    else if (d.type === "elda_spoken" && pending.has(d.id)) { pending.get(d.id)(); pending.delete(d.id); }
+  });
+  if (window.parent !== window) window.parent.postMessage({ type: "elda_hello" }, "*");
+  function speak(text) {
+    settleAll();
+    const id = ++seq;
+    return new Promise(resolve => {
+      pending.set(id, resolve);
+      window.parent.postMessage({ type: "elda_speak", id, text }, "*");
+      setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve(); } }, 10000);
+    });
+  }
+  return { get available() { return available; }, speak };
+})();
+
+function speak(text) {
+  if (VOICE && EldaHostSpeech.available) return EldaHostSpeech.speak(text);
+  if (!VOICE || !window.speechSynthesis) return Promise.resolve();
+  window.speechSynthesis.cancel();
+  return new Promise(resolve => {
+    const u = new SpeechSynthesisUtterance(text);
+    if (_voice) u.voice = _voice;
+    u.lang = SPEECH_LANG; u.rate = 1.05; u.volume = 1.0;
+    u.onend = resolve; u.onerror = resolve;
+    window.speechSynthesis.speak(u);
+  });
+}
+
+// ── Audio ──────────────────────────────────────────────────────────────────
+let audioCtx = null;
+function getCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+function unlockAudio() { if (audioCtx?.state === "suspended") audioCtx.resume(); }
+function beep(freq, type, duration, volume = 0.35, startDelay = 0) {
+  try {
+    const ctx = getCtx(), osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = type; osc.frequency.value = freq;
+    const t = ctx.currentTime + startDelay;
+    gain.gain.setValueAtTime(volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    osc.start(t); osc.stop(t + duration);
+  } catch (_) {}
+}
+function playHop()   { beep(520, "sine", .06, .18); beep(700, "sine", .05, .12, .04); }
+function playQuack() { beep(240, "sawtooth", .09, .2); beep(200, "sawtooth", .12, .2, .09); }
+function playBump()  { beep(160, "square", .06, .2); }
+function playHit()   { beep(400, "sawtooth", .12, .25); beep(260, "sawtooth", .2, .25, .1); beep(160, "sawtooth", .35, .25, .25); }
+function playHome()  { [[660,0],[880,.1],[990,.2]].forEach(([f,d]) => beep(f,"sine",.18,.35,d)); }
+function playClear() { [[523,0],[659,.14],[784,.28],[1046,.42]].forEach(([f,d]) => beep(f,"sine",.28,.4,d)); }
+
+// ── Pictures (made with Gemini, cut out; all seen from above, facing up) ───
+const IMG = {};
+for (const n of ["duck", "duckling", "car", "tractor", "boat", "bike"]) { IMG[n] = new Image(); IMG[n].src = n + ".webp"; }
+const ready = img => img.complete && img.naturalWidth > 0;
+
+// ── The countryside ────────────────────────────────────────────────────────
+const W = 780, H = 440, CELL = 44, ROWS = 10, COLS = 17;
+const OX = (W - COLS * CELL) / 2, OY = 0;
+const START = { x: 8, y: 9 };
+const NESTS = [2, 5, 8, 11, 14];
+// Each lane: what moves in it, which way and how fast (cells a second, + = to the right), how long
+// each thing is (cells), and for the river the current that carries the duck along.
+const LANES = {
+  1: { kind: "boat",    speed:  1.2, len: 1.9, current:  0.45 },
+  2: { kind: "boat",    speed: -1.8, len: 1.5, current: -0.60 },
+  3: { kind: "boat",    speed:  1.0, len: 1.9, current:  0.35 },
+  5: { kind: "bike",    speed: -1.5, len: 1.0 },
+  6: { kind: "car",     speed:  2.0, len: 1.45 },
+  7: { kind: "tractor", speed: -0.85, len: 1.6 },
+  8: { kind: "car",     speed:  1.35, len: 1.45 },
+};
+const isRiver = y => y >= 1 && y <= 3, isRoad = y => y >= 5 && y <= 8;
+
+// Strength: pace = how fast everything moves, gap = least room between two things in a lane (cells).
+const LEVELS = {
+  easy:   { pace: 0.65, gap: 4.6 },
+  normal: { pace: 0.90, gap: 3.7 },
+  hard:   { pace: 1.15, gap: 3.0 },
+};
+const LEVEL_NAME = LEVELS[PARAMS.get("level")] ? PARAMS.get("level") : "easy";
+const LEVEL = LEVELS[LEVEL_NAME];
+const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+const ANGLE = { up: 0, right: Math.PI / 2, down: Math.PI, left: -Math.PI / 2 };
+const START_LIVES = 3, HOP_S = 0.15, LOOP = COLS + 6;
+
+// ── State ──────────────────────────────────────────────────────────────────
+let things = [];          // [{lane, x (left edge, cells), len}]
+let duck, nextHop = null;
+let nests = [];           // true where a duckling is home
+let trail = [];           // the mother's recent places, for the duckling following her
+let score = 0, lives = START_LIVES, round = 1, best = 0, furthest = 9;
+let phase = "ready";      // ready | playing | hit | cleared | over
+let phaseTimer = 0, lastT = null, overAt = 0, clock = 0, splash = null;
+
+const BEST_KEY = "elda_duck_best_" + LEVEL_NAME;
+try { best = parseInt(localStorage.getItem(BEST_KEY) || "0", 10) || 0; } catch (_) {}
+
+// ── DOM ────────────────────────────────────────────────────────────────────
+const statusEl = document.getElementById("status");
+const canvas   = document.getElementById("board");
+const ctx      = canvas.getContext("2d");
+document.getElementById("title-el").textContent = T.title;
+document.getElementById("hint").textContent     = T.hint;
+function setStatus(text, cls) { statusEl.textContent = text; statusEl.className = cls; }
+function updateMeta() {
+  document.getElementById("score").textContent = T.score(score);
+  document.getElementById("lives").textContent = "♥".repeat(Math.max(0, lives)) + "♡".repeat(START_LIVES - Math.max(0, lives));
+  document.getElementById("best").textContent  = T.best(best);
+}
+
+// ── Game flow ──────────────────────────────────────────────────────────────
+const pace = () => LEVEL.pace * (1 + (round - 1) * 0.08);
+
+function fillLanes() {
+  things = [];
+  for (const [y, L] of Object.entries(LANES)) {
+    const slot = L.len + LEVEL.gap;
+    const n = Math.max(1, Math.floor(LOOP / slot));
+    const spare = LOOP - n * slot;                         // shared out at random between the gaps
+    let x = -3 + Math.random() * slot;
+    for (let i = 0; i < n; i++) {
+      things.push({ lane: +y, x, len: L.len });
+      x += slot + Math.random() * spare / n * 1.6;
+    }
+  }
+}
+
+function resetDuck() {
+  duck = { x: START.x, y: START.y, fx: START.x, fy: START.y, hop: 0, face: "up" };
+  nextHop = null; trail = []; furthest = START.y;
+}
+
+function newGame() {
+  ensureTTS();
+  score = 0; lives = START_LIVES; round = 1;
+  nests = NESTS.map(() => false);
+  fillLanes(); resetDuck();
+  phase = "ready"; splash = null;
+  updateMeta();
+  setStatus(T.ready, "waiting");
+  speak(TV.ready);
+}
+
+function press(d) {
+  if (phase === "over") return;
+  if (phase === "ready") { if (d !== "up") return; phase = "playing"; setStatus("", "idle"); }
+  if (phase !== "playing") return;
+  if (duck.hop > 0) { nextHop = d; return; }
+  hop(d);
+}
+
+function hop(d) {
+  duck.face = d;
+  let tx = duck.x + DIRS[d][0], ty = duck.y + DIRS[d][1];
+  if (ty > START.y || tx < 0 || tx > COLS - 1) { playBump(); return; }
+  if (ty === 0) {                                          // the pond: into the nearest free nest, if one is close
+    let i = -1;
+    NESTS.forEach((n, k) => { if (!nests[k] && Math.abs(n - duck.x) <= 1.5 && (i < 0 || Math.abs(n - duck.x) < Math.abs(NESTS[i] - duck.x))) i = k; });
+    if (i < 0) { playBump(); return; }
+    tx = NESTS[i];
+  }
+  // leaving the river onto the bank or the pond: land on a whole square
+  if (!isRiver(ty)) tx = Math.round(tx);
+  duck.fx = duck.x; duck.fy = duck.y;
+  duck.x = tx; duck.y = ty; duck.hop = HOP_S;
+  playHop();
+}
+
+function landed() {
+  if (duck.y < furthest) { score += 10 * (furthest - duck.y); furthest = duck.y; updateMeta(); }
+  if (duck.y === 0) {
+    const i = NESTS.indexOf(duck.x);
+    nests[i] = true; score += 100; updateMeta(); playHome(); playQuack();
+    if (nests.every(Boolean)) { cleared(); return; }
+    setStatus(T.home, "win");
+    setTimeout(() => { if (phase === "playing") setStatus("", "idle"); }, 1400);
+    resetDuck();
+  }
+}
+
+function hit() {
+  lives--; updateMeta(); playHit();
+  splash = { x: duck.x, y: duck.y, t: 0, water: isRiver(duck.y) };
+  if (lives <= 0) { gameOver(); return; }
+  phase = "hit"; phaseTimer = 1.3;
+  setStatus(T.hit, "lose");
+}
+
+function cleared() {
+  score += 500; updateMeta();
+  phase = "cleared"; phaseTimer = 2.6;
+  playClear(); setStatus(T.cleared, "win"); speak(TV.cleared);
+}
+
+function gameOver() {
+  phase = "over"; overAt = performance.now();
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem(BEST_KEY, String(best)); } catch (_) {}
+    updateMeta();
+    setStatus(T.record, "win"); speak(TV.record);
+  } else { setStatus(T.over, "lose"); speak(TV.over); }
+  setTimeout(() => { if (phase === "over") { setStatus(T.pressAgain, "idle"); speak(TV.pressAgain); } }, 2600);
+}
+
+// Where the duck is drawn and checked: between its last square and the next while it hops.
+function duckPos() {
+  const k = duck.hop > 0 ? 1 - duck.hop / HOP_S : 1;
+  return { x: duck.fx + (duck.x - duck.fx) * k, y: duck.fy + (duck.y - duck.fy) * k, k };
+}
+
+function touching() {
+  if (duck.y === 0) return false;                          // hopping into a nest: she is out of the water
+  const p = duckPos();
+  const row = Math.round(p.y);
+  if (!isRiver(row) && !isRoad(row)) return false;
+  const a = p.x + 0.22, b = p.x + 0.78;                    // the duck's width in its square
+  return things.some(t => t.lane === row && t.x + 0.12 < b && t.x + t.len - 0.12 > a);
+}
+
+function update(dt) {
+  clock += dt;
+  if (splash) { splash.t += dt; if (splash.t > 1.2) splash = null; }
+  // traffic always moves, even before the start and after a bump
+  for (const t of things) {
+    const v = LANES[t.lane].speed * pace();
+    t.x += v * dt;
+    if (v > 0 && t.x > COLS + 3) t.x -= LOOP;
+    if (v < 0 && t.x + t.len < -3) t.x += LOOP;
+  }
+  if (phase === "hit" || phase === "cleared") {
+    phaseTimer -= dt;
+    if (phaseTimer <= 0) {
+      if (phase === "cleared") { round++; nests = NESTS.map(() => false); fillLanes(); }
+      resetDuck(); phase = "playing"; setStatus("", "idle");
+    }
+    return;
+  }
+  if (phase !== "playing") return;
+  // the hop
+  if (duck.hop > 0) {
+    duck.hop -= dt;
+    if (duck.hop <= 0) {
+      duck.hop = 0; landed();
+      if (phase !== "playing") return;
+      if (nextHop) { const d = nextHop; nextHop = null; hop(d); }
+    }
+  }
+  // the river's current carries her along (she stops at the banks' ends)
+  if (isRiver(duck.y) && duck.hop === 0) {
+    duck.x = Math.max(0, Math.min(COLS - 1, duck.x + LANES[duck.y].current * pace() * dt));
+  }
+  const p = duckPos();
+  trail.push({ x: p.x, y: p.y, t: clock });
+  while (trail.length && trail[0].t < clock - 0.6) trail.shift();
+  if (touching()) hit();
+}
+
+// ── Render ─────────────────────────────────────────────────────────────────
+const px = x => OX + x * CELL, py = y => OY + y * CELL;
+let sceneCache = null;
+function drawScene() {
+  if (!sceneCache) {
+    sceneCache = document.createElement("canvas");
+    sceneCache.width = W; sceneCache.height = H;
+    const c = sceneCache.getContext("2d");
+    let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    // pond (top), river, bank, road, field
+    c.fillStyle = "#2f6fa8"; c.fillRect(0, py(0), W, CELL);
+    c.fillStyle = "#3a86c8"; c.fillRect(0, py(1), W, CELL * 3);
+    for (const y of [4, 9]) {
+      c.fillStyle = "#7cbf4a"; c.fillRect(0, py(y), W, CELL);
+      for (let i = 0; i < 70; i++) {
+        c.fillStyle = rnd() < .5 ? "rgba(60,120,40,.35)" : "rgba(170,220,110,.45)";
+        c.fillRect(rnd() * W, py(y) + rnd() * CELL, 2, 5);
+      }
+      for (let i = 0; i < 9; i++) {
+        const fx = rnd() * W, fy = py(y) + 6 + rnd() * (CELL - 12);
+        c.fillStyle = ["#fff", "#ffd84a", "#f59ac0"][i % 3];
+        for (let k = 0; k < 5; k++) { const a = k * 1.256; c.beginPath(); c.arc(fx + Math.cos(a) * 3, fy + Math.sin(a) * 3, 2.2, 0, 7); c.fill(); }
+        c.fillStyle = "#f0a020"; c.beginPath(); c.arc(fx, fy, 1.8, 0, 7); c.fill();
+      }
+    }
+    c.fillStyle = "#4d4f57"; c.fillRect(0, py(5), W, CELL * 4);
+    c.fillStyle = "#d9d9d9"; c.fillRect(0, py(5) + 1, W, 3); c.fillRect(0, py(9) - 4, W, 3);
+    c.fillStyle = "rgba(255,255,255,.75)";
+    for (const y of [6, 7, 8]) for (let x = 6; x < W; x += 44) c.fillRect(x, py(y) - 1.5, 24, 3);
+    // the river's banks
+    c.fillStyle = "#8a6a44"; c.fillRect(0, py(4) - 3, W, 3); c.fillRect(0, py(1) - 2, W, 2);
+    // reeds along the pond, the nests left open
+    for (let x = 0; x < COLS; x++) {
+      if (NESTS.includes(x)) continue;
+      for (let k = 0; k < 7; k++) {
+        const rx = px(x) + 4 + rnd() * (CELL - 8), h = 18 + rnd() * 20;
+        c.strokeStyle = k % 2 ? "#4f8a2c" : "#6aa83a"; c.lineWidth = 3;
+        c.beginPath(); c.moveTo(rx, py(1) - 2); c.quadraticCurveTo(rx + (rnd() - .5) * 8, py(1) - h * .6, rx + (rnd() - .5) * 10, py(1) - h); c.stroke();
+        if (k % 3 === 0) { c.fillStyle = "#6b4426"; c.beginPath(); c.ellipse(rx + 1, py(1) - h * .8, 2.5, 6, 0, 0, 7); c.fill(); }
+      }
+    }
+    for (const n of NESTS) {
+      const cx = px(n) + CELL / 2, cy = py(0) + CELL / 2;
+      c.fillStyle = "#c8a35a"; c.beginPath(); c.ellipse(cx, cy, 19, 15, 0, 0, 7); c.fill();
+      c.strokeStyle = "#9c7a3a"; c.lineWidth = 1.5;
+      for (let k = 0; k < 14; k++) { const a = rnd() * 7; c.beginPath(); c.arc(cx, cy, 12 + rnd() * 6, a, a + .8); c.stroke(); }
+      c.fillStyle = "#8a6a34"; c.beginPath(); c.ellipse(cx, cy, 10, 7, 0, 0, 7); c.fill();
+    }
+  }
+  ctx.drawImage(sceneCache, 0, 0);
+  // moving ripples on the river and the pond
+  ctx.strokeStyle = "rgba(255,255,255,.22)"; ctx.lineWidth = 2; ctx.lineCap = "round";
+  for (const y of [1, 2, 3]) {
+    const off = ((clock * LANES[y].current * pace() * CELL) % 60 + 60) % 60;
+    for (let x = -60; x < W + 60; x += 60) {
+      for (const dy of [12, 30]) {
+        const X = x + off + (dy === 30 ? 30 : 0), Y = py(y) + dy;
+        ctx.beginPath(); ctx.moveTo(X, Y); ctx.quadraticCurveTo(X + 7, Y - 3, X + 14, Y); ctx.stroke();
+      }
+    }
+  }
+}
+
+// A picture drawn facing up, turned to `angle`, `long` pixels along the way it faces.
+function drawPic(img, cx, cy, long, angle, fallback) {
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(angle);
+  if (ready(img)) {
+    const r = img.naturalWidth / img.naturalHeight;   // width / height, the height runs along the way it faces
+    const l = Math.min(long, CELL * 0.95 / r);        // never wider than its lane
+    ctx.drawImage(img, -l * r / 2, -l / 2, l * r, l);
+  } else fallback();
+  ctx.restore();
+}
+
+function drawThing(t) {
+  const L = LANES[t.lane], long = t.len * CELL;
+  const cx = px(t.x) + long / 2, cy = py(t.lane) + CELL / 2;
+  const angle = L.speed > 0 ? Math.PI / 2 : -Math.PI / 2;
+  ctx.save(); ctx.shadowColor = "rgba(0,0,0,.3)"; ctx.shadowBlur = 6; ctx.shadowOffsetY = 3;
+  drawPic(IMG[L.kind], cx, cy, long * 0.96, angle, () => {
+    const w = { car: .62, tractor: .7, boat: .55, bike: .3 }[L.kind] * CELL;
+    ctx.fillStyle = { car: "#d8322c", tractor: "#3b8f2e", boat: "#9a6a3a", bike: "#3a6ad8" }[L.kind];
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-w / 2, -long / 2, w, long, 8) : ctx.rect(-w / 2, -long / 2, w, long); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.5)"; ctx.fillRect(-w / 2 + 4, -long / 2 + 6, w - 8, long * .18);
+  });
+  ctx.restore();
+}
+
+function drawDuckling(x, y, size, angle) {
+  drawPic(IMG.duckling, x, y, size, angle, () => {
+    ctx.fillStyle = "#ffd630"; ctx.beginPath(); ctx.arc(0, 2, size * .32, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -size * .22, size * .2, 0, 7); ctx.fill();
+    ctx.fillStyle = "#f08a1a"; ctx.beginPath(); ctx.ellipse(0, -size * .42, 3, 4, 0, 0, 7); ctx.fill();
+  });
+}
+
+function drawDuck() {
+  const p = duckPos();
+  const X = px(p.x) + CELL / 2, Y = py(p.y) + CELL / 2;
+  const lift = duck.hop > 0 ? Math.sin(Math.PI * p.k) : 0;
+  // the duckling a little behind her
+  if (trail.length > 1 && phase === "playing") {
+    const q = trail[0];
+    const qx = px(q.x) + CELL / 2, qy = py(q.y) + CELL / 2;
+    if (Math.hypot(qx - X, qy - Y) > 10) drawDuckling(qx, qy + 4, CELL * .55, Math.atan2(X - qx, -(Y - qy)));
+  }
+  if (isRiver(Math.round(p.y)) && !lift) {               // rings on the water around her
+    ctx.strokeStyle = "rgba(255,255,255,.4)"; ctx.lineWidth = 2;
+    const r = 16 + (clock * 14) % 10;
+    ctx.beginPath(); ctx.ellipse(X, Y + 3, r, r * .7, 0, 0, 7); ctx.stroke();
+  }
+  ctx.fillStyle = "rgba(0,0,0,.22)";
+  ctx.beginPath(); ctx.ellipse(X + 2, Y + 6, 14 - lift * 4, 9 - lift * 3, 0, 0, 7); ctx.fill();
+  const s = CELL * (1.2 + lift * 0.18);
+  drawPic(IMG.duck, X, Y - lift * 6, s, ANGLE[duck.face], () => {
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(0, 4, s * .3, s * .38, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -s * .28, s * .17, 0, 7); ctx.fill();
+    ctx.fillStyle = "#f08a1a"; ctx.beginPath(); ctx.ellipse(0, -s * .47, 4, 6, 0, 0, 7); ctx.fill();
+  });
+}
+
+function drawNests() {
+  NESTS.forEach((n, i) => {
+    if (!nests[i]) return;
+    const bob = Math.sin(clock * 3 + i) * 1.2;
+    drawDuckling(px(n) + CELL / 2, py(0) + CELL / 2 + bob, CELL * .62, 0);
+  });
+}
+
+function drawSplash() {
+  if (!splash) return;
+  const X = px(splash.x) + CELL / 2, Y = py(splash.y) + CELL / 2, a = splash.t / 1.2;
+  ctx.strokeStyle = splash.water ? `rgba(255,255,255,${1 - a})` : `rgba(255,220,90,${1 - a})`;
+  ctx.lineWidth = 3;
+  for (let k = 0; k < 8; k++) {
+    const ang = k * Math.PI / 4, r = 10 + a * 26;
+    ctx.beginPath(); ctx.moveTo(X + Math.cos(ang) * r * .5, Y + Math.sin(ang) * r * .5); ctx.lineTo(X + Math.cos(ang) * r, Y + Math.sin(ang) * r); ctx.stroke();
+  }
+}
+
+function frame(now) {
+  if (lastT === null) lastT = now;
+  const dt = Math.min((now - lastT) / 1000, 0.05);
+  lastT = now;
+  update(dt);
+  drawScene();
+  drawNests();
+  for (const t of things) if (isRiver(t.lane)) drawThing(t);
+  if (phase !== "hit" && phase !== "over") drawDuck();
+  for (const t of things) if (isRoad(t.lane)) drawThing(t);
+  drawSplash();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ── Keyboard (the remote over Bluetooth, or a real keyboard) ───────────────
+const back = () => window.parent.postMessage({ type: "elda_back" }, "*");
+const KEY_DIR = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
+function again() { if (phase === "over" && performance.now() - overAt > 1500) newGame(); }
+document.addEventListener("keydown", e => {
+  unlockAudio();
+  ensureTTS();
+  if (KEY_DIR[e.key] || e.key === " ") e.preventDefault();
+  if (e.key === "Escape") { back(); return; }
+  if (KEY_DIR[e.key]) { if (!e.repeat) press(KEY_DIR[e.key]); return; }
+  if (e.key === "Enter" || e.key === " ") again();
+});
+
+// ── Gamepad (the IR remote's virtual pad, an 8BitDo, the arcade base) ──────
+function eldaPad() {
+  const pads = [...(navigator.getGamepads?.() || [])].filter(p => p && p.connected);
+  if (pads.length <= 1) return pads[0] || null;
+  const n = Math.max(...pads.map(p => p.buttons.length));
+  return {
+    buttons: Array.from({ length: n }, (_, i) => ({ pressed: pads.some(p => p.buttons[i]?.pressed) })),
+    axes: [0, 1].map(a => pads.reduce((v, p) => Math.abs(p.axes[a] || 0) > Math.abs(v) ? p.axes[a] : v, 0)),
+  };
+}
+let _gpPrev = [], _stickPrev = null;
+function pollGamepad() {
+  const gp = eldaPad();
+  if (gp) {
+    unlockAudio();
+    const hit_ = i => gp.buttons[i]?.pressed && !_gpPrev[i];
+    if (hit_(1) || hit_(9)) back();
+    if (hit_(0)) again();
+    if (hit_(12)) press("up");
+    if (hit_(13)) press("down");
+    if (hit_(14)) press("left");
+    if (hit_(15)) press("right");
+    const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+    const stick = Math.abs(ax) > .5 || Math.abs(ay) > .5
+      ? (Math.abs(ax) > Math.abs(ay) ? (ax < 0 ? "left" : "right") : (ay < 0 ? "up" : "down")) : null;
+    if (stick && stick !== _stickPrev) press(stick);
+    _stickPrev = stick;
+    _gpPrev = gp.buttons.map(b => b.pressed);
+  }
+  requestAnimationFrame(pollGamepad);
+}
+requestAnimationFrame(pollGamepad);
+
+newGame();
+</script>
+</body>
+</html>
