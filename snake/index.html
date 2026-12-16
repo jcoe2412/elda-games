@@ -368,21 +368,46 @@ function drawApple(now) {
   ctx.beginPath(); ctx.ellipse(x - r * .5, y - r * .25, r * .16, r * .26, -.4, 0, Math.PI * 2); ctx.fill();
 }
 
-// Where each part is drawn: between its cell before and after the last step (t = 0 … 1).
-// A part that came out the other side (easy) is not slid across the field.
+// The shortest step from a to b on a field whose edges join (easy): -1, 0 or 1 even across an edge.
+const wrapStep = (a, b, n) => { let d = b - a; if (d > n / 2) d -= n; if (d < -n / 2) d += n; return d; };
+
+// Where each part is drawn: between its cell before and after the last step (t = 0 … 1). Built as one
+// unbroken chain from the head, so a snake going through an edge simply carries on past it: drawSnake draws
+// it again one field to the left/right/up/down, and the field's frame cuts off what sticks out.
 function partPoints(t) {
-  return snake.map((s, i) => {
+  const pts = [];
+  snake.forEach((s, i) => {
     const p = prevSnake[i] || prevSnake[prevSnake.length - 1] || s;
-    if (Math.abs(p.x - s.x) > 1 || Math.abs(p.y - s.y) > 1) return { x: cx(s.x), y: cy(s.y), jump: true };
-    return { x: cx(p.x + (s.x - p.x) * t), y: cy(p.y + (s.y - p.y) * t) };
+    const gx = p.x + wrapStep(p.x, s.x, COLS) * t, gy = p.y + wrapStep(p.y, s.y, ROWS) * t;   // grid, may lie past an edge
+    if (!i) { pts.push({ gx, gy }); return; }
+    const q = pts[i - 1];                                   // keep each part next to the one before it
+    pts.push({ gx: q.gx + wrapStep(q.gx, gx, COLS), gy: q.gy + wrapStep(q.gy, gy, ROWS) });
   });
+  return pts.map(p => ({ x: cx(p.gx), y: cy(p.gy) }));
 }
 
 function drawSnake(t, now) {
-  const pts = partPoints(t);
+  const all = partPoints(t);
+  // drawn where it is, and (going through an edge) once more one field further, inside the field's frame
+  const xs = all.map(p => p.x), ys = all.map(p => p.y), FW = COLS * CELL, FH = ROWS * CELL;
+  const shifts = [[0, 0]];
+  if (!LEVEL.walls) {
+    const sx = Math.min(...xs) < OX + CELL ? FW : Math.max(...xs) > OX + FW - CELL ? -FW : 0;
+    const sy = Math.min(...ys) < OY + CELL ? FH : Math.max(...ys) > OY + FH - CELL ? -FH : 0;
+    if (sx) shifts.push([sx, 0]);
+    if (sy) shifts.push([0, sy]);
+    if (sx && sy) shifts.push([sx, sy]);
+  }
+  ctx.save();
+  if (shifts.length > 1) { ctx.beginPath(); ctx.rect(OX, OY, FW, FH); ctx.clip(); }
+  for (const [ox, oy] of shifts) drawSnakeAt(all.map(p => ({ x: p.x + ox, y: p.y + oy })), now);
+  ctx.restore();
+}
+
+function drawSnakeAt(pts, now) {
   const n = pts.length;
   ctx.lineCap = "round"; ctx.lineJoin = "round";
-  // shadow, then the body in runs (a run is broken where the snake came out the other side)
+  // shadow, then the body
   const runs = [[pts[0]]];
   for (let i = 1; i < n; i++) {
     const a = pts[i - 1], b = pts[i];
