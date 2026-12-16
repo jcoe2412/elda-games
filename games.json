@@ -784,5 +784,57 @@
         ]
       }
     ]
+  },
+  {
+    "id": "snake",
+    "label": "Snake",
+    "labels": {
+      "en": "Snake",
+      "fr": "Le serpent",
+      "nl": "De slang"
+    },
+    "description": {
+      "en": "Steer the snake with the arrows and eat the apples. With every apple it grows longer: don't bump into its own tail!",
+      "fr": "Dirigez le serpent avec les flèches et mangez les pommes. À chaque pomme, il grandit : attention à ne pas toucher sa propre queue !",
+      "nl": "Stuur de slang met de pijltjes en eet de appels op. Met elke appel wordt ze langer: bots niet tegen haar eigen staart!"
+    },
+    "thumbnail": "snake/thumbnail.svg",
+    "options": [
+      {
+        "param": "level",
+        "label": {
+          "en": "Difficulty",
+          "fr": "Difficulté",
+          "nl": "Moeilijkheid"
+        },
+        "default": "easy",
+        "choices": [
+          {
+            "value": "easy",
+            "label": {
+              "en": "Easy: slow, through the edges",
+              "fr": "Facile : lent, passe à travers les bords",
+              "nl": "Makkelijk: traag, door de randen heen"
+            }
+          },
+          {
+            "value": "normal",
+            "label": {
+              "en": "Normal: the edges stop it",
+              "fr": "Normal : les bords l'arrêtent",
+              "nl": "Normaal: de randen houden haar tegen"
+            }
+          },
+          {
+            "value": "hard",
+            "label": {
+              "en": "Hard: fast, for the grandchildren",
+              "fr": "Difficile : rapide, pour les petits-enfants",
+              "nl": "Moeilijk: snel, voor de kleinkinderen"
+            }
+          }
+        ]
+      }
+    ]
   }
 ]

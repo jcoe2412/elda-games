@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Snake</title>
+<style>
+  :root {
+    --bg:     #0e0e1c;
+    --green:  #22bb33;
+    --red:    #dd2200;
+    --yellow: #ddaa00;
+    --dim:    #666;
+    --text:   #e0e0e0;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: radial-gradient(ellipse at 50% 40%, #23233f 0%, var(--bg) 75%);
+    color: var(--text);
+    font-family: 'Segoe UI', Arial, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; user-select: none;
+  }
+  #game { display: flex; flex-direction: column; align-items: center; gap: 0.7rem; padding: 0.5rem; }
+  h1 { font-size: 3rem; font-weight: 900; letter-spacing: .06em; }
+  #status {
+    font-size: 2rem; font-weight: 700; min-height: 2.5rem;
+    text-align: center; letter-spacing: .02em; transition: color .25s;
+  }
+  #status.idle    { color: var(--dim); }
+  #status.waiting { color: var(--yellow); }
+  #status.win     { color: var(--green); }
+  #status.lose    { color: var(--red); }
+  #board {
+    width: min(88vw, 132vh);
+    aspect-ratio: 780 / 440;
+    border-radius: 14px;
+    box-shadow: 0 10px 34px rgba(0,0,0,.6);
+    display: block;
+  }
+  #meta { display: flex; align-items: center; gap: 1.5rem; color: var(--dim); font-size: 1.1rem; }
+  #score { color: var(--text); font-weight: 600; }
+</style>
+</head>
+<body>
+<div id="game">
+  <h1 id="title-el"></h1>
+  <div id="status" class="idle"></div>
+  <canvas id="board" width="780" height="440"></canvas>
+  <div id="meta">
+    <span id="score"></span>
+    <span id="best"></span>
+    <span id="hint"></span>
+  </div>
+</div>
+
+<script>
+// ── Parameters ────────────────────────────────────────────────────────────
+// ?lang=en (default) | fr | nl     ?voice=0 silences speech     ?level=easy (default) | normal | hard
+const PARAMS = new URLSearchParams(location.search);
+const LANG = (() => {
+  const l = (PARAMS.get("lang") || "en").split(/[-_]/)[0].toLowerCase();
+  return ["fr", "nl"].includes(l) ? l : "en";
+})();
+
+const T = {
+  en: {
+    title:      "Snake",
+    ready:      "Press an arrow to start",
+    over:       "The snake bumped into something",
+    record:     "New record! 🎉",
+    pressAgain: "Press OK to play again",
+    hint:       "← ↑ → ↓  steer",
+    score:      (n) => `Apples: ${n}`,
+    best:       (n) => `Best: ${n}`,
+  },
+  fr: {
+    title:      "Le serpent",
+    ready:      "Appuyez sur une flèche pour commencer",
+    over:       "Le serpent s'est cogné",
+    record:     "Nouveau record ! 🎉",
+    pressAgain: "Appuyez sur OK pour rejouer",
+    hint:       "← ↑ → ↓  diriger",
+    score:      (n) => `Pommes : ${n}`,
+    best:       (n) => `Record : ${n}`,
+  },
+  nl: {
+    title:      "De slang",
+    ready:      "Druk op een pijltje om te beginnen",
+    over:       "De slang is ergens tegenaan gebotst",
+    record:     "Nieuw record! 🎉",
+    pressAgain: "Druk op OK om opnieuw te spelen",
+    hint:       "← ↑ → ↓  sturen",
+    score:      (n) => `Appels: ${n}`,
+    best:       (n) => `Record: ${n}`,
+  },
+}[LANG];
+
+// ── Text-to-speech ────────────────────────────────────────────────────────
+const VOICE = PARAMS.get("voice") !== "0";
+const SPEECH_LANG = { en: "en-US", fr: "fr-FR", nl: "nl-NL" }[LANG];
+
+// Spoken only at the start and the end of a game, never at every apple.
+const TV = {
+  en: {
+    ready:  "Steer the snake with the arrows and eat the apples. With every apple it grows longer. Don't bump into its own tail!",
+    readyWalls: "Steer the snake with the arrows and eat the apples. With every apple it grows longer. Don't bump into the edges or its own tail!",
+    over:   "Oh dear, the snake bumped into something.",
+    record: "Well done, that's a new record!",
+    pressAgain: "Press OK to play again.",
+  },
+  fr: {
+    ready:  "Dirigez le serpent avec les flèches et mangez les pommes. À chaque pomme, il grandit. Attention à ne pas toucher sa propre queue !",
+    readyWalls: "Dirigez le serpent avec les flèches et mangez les pommes. À chaque pomme, il grandit. Attention à ne pas toucher les bords ni sa propre queue !",
+    over:   "Oh là là, le serpent s'est cogné.",
+    record: "Bravo, c'est un nouveau record !",
+    pressAgain: "Appuyez sur OK pour rejouer.",
+  },
+  nl: {
+    ready:  "Stuur de slang met de pijltjes en eet de appels op. Met elke appel wordt ze langer. Bots niet tegen haar eigen staart!",
+    readyWalls: "Stuur de slang met de pijltjes en eet de appels op. Met elke appel wordt ze langer. Bots niet tegen de randen of tegen haar eigen staart!",
+    over:   "Oei, de slang is ergens tegenaan gebotst.",
+    record: "Goed zo, dat is een nieuw record!",
+    pressAgain: "Druk op OK om opnieuw te spelen.",
+  },
+}[LANG];
+
+let _voice = null, _ttsReady = false;
+function _pickVoice() {
+  const vv = window.speechSynthesis.getVoices();
+  _voice = vv.find(v => v.lang === SPEECH_LANG  && v.localService)
+        || vv.find(v => v.lang.startsWith(LANG) && v.localService)
+        || vv.find(v => v.lang === SPEECH_LANG)
+        || vv.find(v => v.lang.startsWith(LANG))
+        || null;
+}
+function ensureTTS() {
+  if (!VOICE || _ttsReady || !window.speechSynthesis) return;
+  _ttsReady = true;
+  const init = () => {
+    _pickVoice();
+    for (const text of Object.values(TV)) {
+      const u = new SpeechSynthesisUtterance(text);
+      if (_voice) u.voice = _voice;
+      u.lang = SPEECH_LANG; u.volume = 0; u.rate = 1.5;
+      window.speechSynthesis.speak(u);
+    }
+  };
+  if (window.speechSynthesis.getVoices().length) init();
+  else window.speechSynthesis.addEventListener('voiceschanged', init, { once: true });
+}
+
+// Inside EldaTV the TV speaks for the game (its browser has no voice); see PARAMS.md.
+const EldaHostSpeech = (() => {
+  let available = false, seq = 0;
+  const pending = new Map();
+  const settleAll = () => { pending.forEach(r => r()); pending.clear(); };
+  window.addEventListener("message", (e) => {
+    if (e.source !== window.parent || window.parent === window) return;
+    const d = e.data || {};
+    if (d.type === "elda_host" && d.speech) available = true;
+    else if (d.type === "elda_spoken" && pending.has(d.id)) { pending.get(d.id)(); pending.delete(d.id); }
+  });
+  if (window.parent !== window) window.parent.postMessage({ type: "elda_hello" }, "*");
+  function speak(text) {
+    settleAll();
+    const id = ++seq;
+    return new Promise(resolve => {
+      pending.set(id, resolve);
+      window.parent.postMessage({ type: "elda_speak", id, text }, "*");
+      setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve(); } }, 10000);
+    });
+  }
+  return { get available() { return available; }, speak };
+})();
+
+function speak(text) {
+  if (VOICE && EldaHostSpeech.available) return EldaHostSpeech.speak(text);
+  if (!VOICE || !window.speechSynthesis) return Promise.resolve();
+  window.speechSynthesis.cancel();
+  return new Promise(resolve => {
+    const u = new SpeechSynthesisUtterance(text);
+    if (_voice) u.voice = _voice;
+    u.lang = SPEECH_LANG; u.rate = 1.05; u.volume = 1.0;
+    u.onend = resolve; u.onerror = resolve;
+    window.speechSynthesis.speak(u);
+  });
+}
+
+// ── Audio ──────────────────────────────────────────────────────────────────
+let audioCtx = null;
+function getCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+function unlockAudio() { if (audioCtx?.state === "suspended") audioCtx.resume(); }
+function beep(freq, type, duration, volume = 0.35, startDelay = 0) {
+  try {
+    const ctx = getCtx(), osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = type; osc.frequency.value = freq;
+    const t = ctx.currentTime + startDelay;
+    gain.gain.setValueAtTime(volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    osc.start(t); osc.stop(t + duration);
+  } catch (_) {}
+}
+function playEat(n)  { const f = 520 + Math.min(n, 30) * 12; beep(f, "sine", .08, .35); beep(f * 1.5, "sine", .1, .3, .06); }
+function playTurn()  { beep(180, "triangle", .03, .12); }
+function playOver()  { beep(300, "sawtooth", .25, .25, 0); beep(220, "sawtooth", .3, .25, .2); beep(150, "sawtooth", .45, .25, .42); }
+function playRecord(){ [[523,0],[659,.14],[784,.28],[1046,.42]].forEach(([f,d]) => beep(f,"sine",.28,.4,d)); }
+
+// ── Field ──────────────────────────────────────────────────────────────────
+const W = 780, H = 440;
+const CELL = 34, COLS = 22, ROWS = 12;                  // 748 × 408, centred on the canvas
+const OX = (W - COLS * CELL) / 2, OY = (H - ROWS * CELL) / 2;
+
+// Strength: speed = steps a second at the start, top = the most it reaches (it rises a little
+// with every apple), walls = whether the edges stop the snake (on easy it comes out the other side).
+const LEVELS = {
+  easy:   { speed: 4.0, top: 5.5,  walls: false },
+  normal: { speed: 5.5, top: 9.0,  walls: true  },
+  hard:   { speed: 7.5, top: 13.0, walls: true  },
+};
+const LEVEL_NAME = LEVELS[PARAMS.get("level")] ? PARAMS.get("level") : "easy";
+const LEVEL = LEVELS[LEVEL_NAME];
+const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+const OPPOSITE = { up: "down", down: "up", left: "right", right: "left" };
+
+// ── State ──────────────────────────────────────────────────────────────────
+let snake = [], prevSnake = [];   // [{x,y}], head first; prevSnake = before the last step (for smooth drawing)
+let dir = "right", queue = [];    // up to 2 turns waiting, so quick double turns aren't lost
+let apple = { x: 0, y: 0 }, appleBorn = 0;
+let eaten = 0, best = 0;
+let phase = "ready";              // ready | playing | over
+let stepAcc = 0, lastT = null, overAt = 0;
+let crash = null;                 // where the head bumped, for a little flash
+
+const BEST_KEY = "elda_snake_best_" + LEVEL_NAME;
+try { best = parseInt(localStorage.getItem(BEST_KEY) || "0", 10) || 0; } catch (_) {}
+
+// ── DOM ────────────────────────────────────────────────────────────────────
+const statusEl = document.getElementById("status");
+const canvas   = document.getElementById("board");
+const ctx      = canvas.getContext("2d");
+document.getElementById("title-el").textContent = T.title;
+document.getElementById("hint").textContent     = T.hint;
+function setStatus(text, cls) { statusEl.textContent = text; statusEl.className = cls; }
+function updateMeta() {
+  document.getElementById("score").textContent = T.score(eaten);
+  document.getElementById("best").textContent  = T.best(best);
+}
+
+// ── Game flow ──────────────────────────────────────────────────────────────
+function placeApple() {
+  const free = [];
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++)
+    if (!snake.some(s => s.x === x && s.y === y)) free.push({ x, y });
+  apple = free[Math.floor(Math.random() * free.length)] || { x: -1, y: -1 };
+  appleBorn = performance.now();
+}
+
+function newGame() {
+  ensureTTS();
+  const y = Math.floor(ROWS / 2);
+  snake = [{ x: 6, y }, { x: 5, y }, { x: 4, y }];
+  prevSnake = snake.map(s => ({ ...s }));
+  dir = "right"; queue = [];
+  eaten = 0; stepAcc = 0; crash = null;
+  placeApple();
+  phase = "ready";
+  updateMeta();
+  setStatus(T.ready, "waiting");
+  speak(LEVEL.walls ? TV.readyWalls : TV.ready);
+}
+
+function turn(d) {
+  if (phase === "over") return;
+  const last = queue.length ? queue[queue.length - 1] : dir;
+  if (phase === "ready") {
+    if (d === "left") return;                            // it faces right: going left would bite itself
+    phase = "playing"; setStatus("", "idle");
+  }
+  if (d === last || d === OPPOSITE[last] || queue.length >= 2) return;
+  queue.push(d);
+}
+
+function speedNow() { return Math.min(LEVEL.top, LEVEL.speed + eaten * 0.12); }
+
+function step() {
+  if (queue.length) { dir = queue.shift(); playTurn(); }
+  const [dx, dy] = DIRS[dir];
+  let nx = snake[0].x + dx, ny = snake[0].y + dy;
+  if (!LEVEL.walls) { nx = (nx + COLS) % COLS; ny = (ny + ROWS) % ROWS; }
+  const grows = nx === apple.x && ny === apple.y;
+  const body = grows ? snake : snake.slice(0, -1);        // the tail moves away this step
+  if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS || body.some(s => s.x === nx && s.y === ny)) {
+    gameOver({ x: snake[0].x + dx * .5, y: snake[0].y + dy * .5 });
+    return;
+  }
+  prevSnake = snake.map(s => ({ ...s }));
+  snake.unshift({ x: nx, y: ny });
+  if (grows) { eaten++; playEat(eaten); updateMeta(); placeApple(); }
+  else snake.pop();
+}
+
+function gameOver(at) {
+  phase = "over";
+  crash = { ...at, t: performance.now() };
+  overAt = performance.now();
+  prevSnake = snake.map(s => ({ ...s }));
+  playOver();
+  const record = eaten > best;
+  if (record) {
+    best = eaten;
+    try { localStorage.setItem(BEST_KEY, String(best)); } catch (_) {}
+    updateMeta();
+    setTimeout(playRecord, 900);
+    setStatus(T.record, "win"); speak(TV.record);
+  } else {
+    setStatus(T.over, "lose"); speak(TV.over);
+  }
+  setTimeout(() => { if (phase === "over") { setStatus(T.pressAgain, "idle"); speak(TV.pressAgain); } }, 2400);
+}
+
+// ── Render ─────────────────────────────────────────────────────────────────
+let fieldCache = null;
+function drawField() {
+  if (!fieldCache) {
+    fieldCache = document.createElement("canvas");
+    fieldCache.width = W; fieldCache.height = H;
+    const c = fieldCache.getContext("2d");
+    c.fillStyle = "#3d7a2a"; c.fillRect(0, 0, W, H);           // the border: darker grass / hedge
+    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+      c.fillStyle = (x + y) % 2 ? "#8cc152" : "#a0d468";
+      c.fillRect(OX + x * CELL, OY + y * CELL, CELL, CELL);
+    }
+    if (LEVEL.walls) {                                         // a low stone edge where walls stop the snake
+      c.strokeStyle = "#5b4a3a"; c.lineWidth = 6;
+      c.strokeRect(OX - 3, OY - 3, COLS * CELL + 6, ROWS * CELL + 6);
+    }
+  }
+  ctx.drawImage(fieldCache, 0, 0);
+}
+
+const cx = x => OX + (x + .5) * CELL, cy = y => OY + (y + .5) * CELL;
+
+function drawApple(now) {
+  if (apple.x < 0) return;
+  const pop = Math.min(1, (now - appleBorn) / 220);                 // pops in
+  const bob = Math.sin(now / 300) * 1.5;
+  const x = cx(apple.x), y = cy(apple.y) + bob, r = CELL * .44 * (0.4 + 0.6 * pop);
+  ctx.fillStyle = "rgba(0,0,0,.18)";
+  ctx.beginPath(); ctx.ellipse(x + 2, cy(apple.y) + CELL * .34, r * .9, r * .3, 0, 0, Math.PI * 2); ctx.fill();
+  const g = ctx.createRadialGradient(x - r * .35, y - r * .3, r * .1, x, y, r * 1.1);
+  g.addColorStop(0, "#ff7a6b"); g.addColorStop(.55, "#e0262b"); g.addColorStop(1, "#a3121a");
+  ctx.fillStyle = g;
+  ctx.beginPath();                                                    // two lobes make an apple shape
+  ctx.arc(x - r * .32, y + r * .05, r * .78, 0, Math.PI * 2);
+  ctx.arc(x + r * .32, y + r * .05, r * .78, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#5a3a1e"; ctx.lineWidth = 2.5; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(x, y - r * .55); ctx.quadraticCurveTo(x + 1, y - r * 1.05, x + 4, y - r * 1.2); ctx.stroke();
+  ctx.fillStyle = "#3fae3a";
+  ctx.beginPath(); ctx.ellipse(x + r * .45, y - r * .95, r * .42, r * .2, -.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.55)";
+  ctx.beginPath(); ctx.ellipse(x - r * .5, y - r * .25, r * .16, r * .26, -.4, 0, Math.PI * 2); ctx.fill();
+}
+
+// Where each part is drawn: between its cell before and after the last step (t = 0 … 1).
+// A part that came out the other side (easy) is not slid across the field.
+function partPoints(t) {
+  return snake.map((s, i) => {
+    const p = prevSnake[i] || prevSnake[prevSnake.length - 1] || s;
+    if (Math.abs(p.x - s.x) > 1 || Math.abs(p.y - s.y) > 1) return { x: cx(s.x), y: cy(s.y), jump: true };
+    return { x: cx(p.x + (s.x - p.x) * t), y: cy(p.y + (s.y - p.y) * t) };
+  });
+}
+
+function drawSnake(t, now) {
+  const pts = partPoints(t);
+  const n = pts.length;
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  // shadow, then the body in runs (a run is broken where the snake came out the other side)
+  const runs = [[pts[0]]];
+  for (let i = 1; i < n; i++) {
+    const a = pts[i - 1], b = pts[i];
+    if (a.jump || b.jump || Math.hypot(a.x - b.x, a.y - b.y) > CELL * 1.5) runs.push([b]);
+    else runs[runs.length - 1].push(b);
+  }
+  const strokeRuns = (w, style, ox = 0, oy = 0) => {
+    ctx.lineWidth = w; ctx.strokeStyle = style;
+    for (const r of runs) {
+      ctx.beginPath(); ctx.moveTo(r[0].x + ox, r[0].y + oy);
+      if (r.length === 1) ctx.lineTo(r[0].x + ox + .1, r[0].y + oy);
+      for (let i = 1; i < r.length; i++) ctx.lineTo(r[i].x + ox, r[i].y + oy);
+      ctx.stroke();
+    }
+  };
+  strokeRuns(CELL * .84, "rgba(0,0,0,.18)", 3, 4);
+  strokeRuns(CELL * .84, "#2f7fd8");
+  strokeRuns(CELL * .56, "#4fa3ff");
+  // light spots along the back
+  ctx.fillStyle = "rgba(255,255,255,.28)";
+  for (let i = 2; i < n; i += 2) { ctx.beginPath(); ctx.arc(pts[i].x, pts[i].y, CELL * .09, 0, Math.PI * 2); ctx.fill(); }
+
+  // head
+  const h = pts[0], [dx, dy] = DIRS[dir];
+  const hr = CELL * .52;
+  ctx.fillStyle = "#2f7fd8"; ctx.beginPath(); ctx.arc(h.x, h.y, hr, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#4fa3ff"; ctx.beginPath(); ctx.arc(h.x - dx * 2, h.y - dy * 2, hr * .72, 0, Math.PI * 2); ctx.fill();
+  // tongue now and then
+  if (phase !== "over" && Math.sin(now / 160) > .6) {
+    ctx.strokeStyle = "#e0262b"; ctx.lineWidth = 2.5;
+    const tx = h.x + dx * hr, ty = h.y + dy * hr;
+    ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx + dx * 9, ty + dy * 9);
+    ctx.lineTo(tx + dx * 13 - dy * 4, ty + dy * 13 + dx * 4); ctx.moveTo(tx + dx * 9, ty + dy * 9);
+    ctx.lineTo(tx + dx * 13 + dy * 4, ty + dy * 13 - dx * 4); ctx.stroke();
+  }
+  // eyes, looking where it goes; crosses when it bumped
+  const px = -dy, py = dx;
+  for (const side of [-1, 1]) {
+    const ex = h.x + dx * hr * .35 + px * side * hr * .45, ey = h.y + dy * hr * .35 + py * side * hr * .45;
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(ex, ey, hr * .3, 0, Math.PI * 2); ctx.fill();
+    if (phase === "over") {
+      ctx.strokeStyle = "#222"; ctx.lineWidth = 2; const k = hr * .16;
+      ctx.beginPath(); ctx.moveTo(ex - k, ey - k); ctx.lineTo(ex + k, ey + k); ctx.moveTo(ex + k, ey - k); ctx.lineTo(ex - k, ey + k); ctx.stroke();
+    } else {
+      ctx.fillStyle = "#1a1a24"; ctx.beginPath(); ctx.arc(ex + dx * hr * .1, ey + dy * hr * .1, hr * .15, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
+function drawCrash(now) {
+  if (!crash) return;
+  const a = (now - crash.t) / 600;
+  if (a > 1) return;
+  ctx.strokeStyle = `rgba(255,230,120,${1 - a})`; ctx.lineWidth = 4;
+  const x = cx(crash.x), y = cy(crash.y), r = 8 + a * 26;
+  ctx.beginPath();
+  for (let k = 0; k < 8; k++) {
+    const ang = k * Math.PI / 4;
+    ctx.moveTo(x + Math.cos(ang) * r * .5, y + Math.sin(ang) * r * .5);
+    ctx.lineTo(x + Math.cos(ang) * r, y + Math.sin(ang) * r);
+  }
+  ctx.stroke();
+}
+
+function frame(now) {
+  if (lastT === null) lastT = now;
+  const dt = Math.min((now - lastT) / 1000, 0.1);
+  lastT = now;
+  if (phase === "playing") {
+    stepAcc += dt * speedNow();
+    while (stepAcc >= 1 && phase === "playing") { stepAcc -= 1; step(); }
+  }
+  const t = phase === "playing" ? Math.min(1, stepAcc) : 1;
+  drawField();
+  drawApple(now);
+  drawSnake(t, now);
+  drawCrash(now);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ── Keyboard (the remote over Bluetooth, or a real keyboard) ───────────────
+const back = () => window.parent.postMessage({ type: "elda_back" }, "*");
+const KEY_DIR = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
+function again() { if (phase === "over" && performance.now() - overAt > 1200) newGame(); }
+document.addEventListener("keydown", e => {
+  unlockAudio();
+  ensureTTS();
+  if (KEY_DIR[e.key] || e.key === " ") e.preventDefault();
+  if (e.key === "Escape") { back(); return; }
+  if (KEY_DIR[e.key]) { if (!e.repeat) turn(KEY_DIR[e.key]); return; }
+  if (e.key === "Enter" || e.key === " ") again();
+});
+
+// ── Gamepad (the IR remote's virtual pad, an 8BitDo, the arcade base) ──────
+function eldaPad() {
+  const pads = [...(navigator.getGamepads?.() || [])].filter(p => p && p.connected);
+  if (pads.length <= 1) return pads[0] || null;
+  const n = Math.max(...pads.map(p => p.buttons.length));
+  return {
+    buttons: Array.from({ length: n }, (_, i) => ({ pressed: pads.some(p => p.buttons[i]?.pressed) })),
+    axes: [0, 1].map(a => pads.reduce((v, p) => Math.abs(p.axes[a] || 0) > Math.abs(v) ? p.axes[a] : v, 0)),
+  };
+}
+let _gpPrev = [], _stickPrev = null;
+function pollGamepad() {
+  const gp = eldaPad();
+  if (gp) {
+    unlockAudio();
+    const hit = i => gp.buttons[i]?.pressed && !_gpPrev[i];
+    if (hit(1) || hit(9)) back();
+    if (hit(0)) again();
+    if (hit(12)) turn("up");
+    if (hit(13)) turn("down");
+    if (hit(14)) turn("left");
+    if (hit(15)) turn("right");
+    // the stick (and the IR remote's arrows) count once per push
+    const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+    const stick = Math.abs(ax) > .5 || Math.abs(ay) > .5
+      ? (Math.abs(ax) > Math.abs(ay) ? (ax < 0 ? "left" : "right") : (ay < 0 ? "up" : "down")) : null;
+    if (stick && stick !== _stickPrev) turn(stick);
+    _stickPrev = stick;
+    _gpPrev = gp.buttons.map(b => b.pressed);
+  }
+  requestAnimationFrame(pollGamepad);
+}
+requestAnimationFrame(pollGamepad);
+
+newGame();
+</script>
+</body>
+</html>

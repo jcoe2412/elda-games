@@ -1,9 +1,9 @@
 # Game URL Parameters
 
-All fifteen single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
+All sixteen single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
 `memory/index.html`, `breakout/index.html`, `tetris/index.html`, `puzzle/index.html`,
 `code/index.html`, `naval/index.html`, `sudoku/index.html`, `words/index.html`,
-`eights/index.html`, `mines/index.html`, `peaks/index.html` and `pingpong/index.html`) accept the following
+`eights/index.html`, `mines/index.html`, `peaks/index.html`, `pingpong/index.html` and `snake/index.html`) accept the following
 query-string parameters. Parameters can be combined freely, e.g.:
 
     memory/index.html?lang=fr&voice=0&pairs=4
@@ -255,3 +255,19 @@ minutes. Voice speaks only at the start and the end of a game.
 | Parameter | Value | Effect |
 |-----------|-------|--------|
 | `level`   | `easy` *(default)* / `normal` / `hard` | how well the computer plays, and how fast the ball goes (hard is meant for the grandchildren) |
+
+---
+
+### Snake-specific behaviour
+
+"Le serpent" (fr) / "De slang" (nl). The four arrows steer (only on the classic remote: the simple one
+has no ← →); the snake goes on by itself. A press is a turn, not a hold, and up to two quick turns are
+remembered, so a fast U-turn isn't lost; turning straight back is ignored. The first arrow starts the game
+(not ←, which would bite itself). Every apple makes it one longer and a little faster, up to the level's
+top speed. The game ends when the head bumps into the body (or into an edge on normal and hard); OK
+starts again after a short pause, so a held key does not restart at once. The best score is kept per
+level in the browser (`localStorage`, key `elda_snake_best_<level>`). Everything is drawn in code.
+
+| Parameter | Value | Effect |
+|-----------|-------|--------|
+| `level`   | `easy` *(default)* / `normal` / `hard` | easy: 4 → 5.5 steps a second, the snake comes out the other side of an edge; normal: 5.5 → 9, edges stop it; hard: 7.5 → 13, edges stop it |
