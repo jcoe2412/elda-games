@@ -992,5 +992,57 @@
         ]
       }
     ]
+  },
+  {
+    "id": "hare",
+    "label": "Hopping Hare",
+    "labels": {
+      "en": "Hopping Hare",
+      "fr": "Le lièvre sauteur",
+      "nl": "De springende haas"
+    },
+    "description": {
+      "en": "The hare runs through the meadow by itself: one button makes it jump over logs and stones and catch the carrots in the air. When a bird flies low, don't jump!",
+      "fr": "Le lièvre court tout seul dans la prairie : un seul bouton le fait sauter par-dessus les troncs et les pierres et attraper les carottes en l'air. Quand un oiseau vole bas, ne sautez pas !",
+      "nl": "De haas rent vanzelf door de wei: met één knop springt hij over boomstammen en stenen en vangt hij de wortels in de lucht. Vliegt er een vogel laag, spring dan niet!"
+    },
+    "thumbnail": "hare/thumbnail.svg",
+    "options": [
+      {
+        "param": "level",
+        "label": {
+          "en": "Difficulty",
+          "fr": "Difficulté",
+          "nl": "Moeilijkheid"
+        },
+        "default": "easy",
+        "choices": [
+          {
+            "value": "easy",
+            "label": {
+              "en": "Easy: slow, long jumps, 5 lives",
+              "fr": "Facile : lent, grands sauts, 5 vies",
+              "nl": "Makkelijk: traag, lange sprongen, 5 levens"
+            }
+          },
+          {
+            "value": "normal",
+            "label": {
+              "en": "Normal: with birds",
+              "fr": "Normal : avec des oiseaux",
+              "nl": "Normaal: met vogels"
+            }
+          },
+          {
+            "value": "hard",
+            "label": {
+              "en": "Hard: fast, for the grandchildren",
+              "fr": "Difficile : rapide, pour les petits-enfants",
+              "nl": "Moeilijk: snel, voor de kleinkinderen"
+            }
+          }
+        ]
+      }
+    ]
   }
 ]

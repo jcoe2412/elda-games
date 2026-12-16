@@ -1,9 +1,9 @@
 # Game URL Parameters
 
-All nineteen single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
+All twenty single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
 `memory/index.html`, `breakout/index.html`, `tetris/index.html`, `puzzle/index.html`,
 `code/index.html`, `naval/index.html`, `sudoku/index.html`, `words/index.html`,
-`eights/index.html`, `mines/index.html`, `peaks/index.html`, `pingpong/index.html`, `snake/index.html`, `hedgehog/index.html`, `duck/index.html` and `monkey/index.html`) accept the following
+`eights/index.html`, `mines/index.html`, `peaks/index.html`, `pingpong/index.html`, `snake/index.html`, `hedgehog/index.html`, `duck/index.html`, `monkey/index.html` and `hare/index.html`) accept the following
 query-string parameters. Parameters can be combined freely, e.g.:
 
     memory/index.html?lang=fr&voice=0&pairs=4
@@ -326,3 +326,21 @@ often and the shaking gets a third shorter. Best score per level (`localStorage`
 | Parameter | Value | Effect |
 |-----------|-------|--------|
 | `level`   | `easy` *(default)* / `normal` / `hard` | warning and fall time, how often, how many at once (easy 1.35 s + 1.15 s, every 1.7 → 0.75 s, 2 at once; normal 0.75 + 0.85, 1.2 → 0.5, 3; hard 0.5 + 0.65, 0.85 → 0.36, 4) |
+
+---
+
+### Hopping Hare-specific behaviour
+
+"Le lièvre sauteur" (fr) / "De springende haas" (nl): our own one-button runner. The hare runs
+through a meadow by itself; OK (or any arrow, any pad button except back) makes it jump. Logs and
+stones must be jumped over; on normal and hard a bird sometimes flies low, and the hare runs safely
+under it but hits it when jumping. Carrots float over some obstacles (caught by the jump) or lie on the
+grass. A press up to 0.15 s before landing still counts. A bump costs a life and the hare blinks, safe,
+for 1.6 s. Points: 1 per obstacle passed, 5 per carrot. Over three minutes the meadow speeds up and
+obstacles come closer together, but never closer than a jump and a breath. Best score per level
+(`localStorage`, `elda_hare_best_<level>`). The five pictures are Gemini's, cut out; the meadow is
+drawn in code.
+
+| Parameter | Value | Effect |
+|-----------|-------|--------|
+| `level`   | `easy` *(default)* / `normal` / `hard` | speed, gaps, jump and lives (easy 200 → 290 px/s, slow floaty jump of 1.25 s, no birds, 5 lives; normal 280 → 410, 0.92 s jump, birds, 3 lives; hard 340 → 500, 0.8 s jump, more birds and double logs, 3 lives) |

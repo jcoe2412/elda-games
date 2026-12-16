@@ -79,4 +79,5 @@ EldaRemote to add: see [`online/README.md`](online/README.md).
 - `hedgehog/` (Hungry Hedgehog / Le hérisson gourmand / De hongerige egel: maze chase)
 - `duck/` (Mother Duck / Maman cane / Moeder eend: road and river crossing)
 - `monkey/` (Coconut Monkey / Le singe et les cocos / Aapje en de kokosnoten: dodge the falling coconuts)
+- `hare/` (Hopping Hare / Le lièvre sauteur / De springende haas: one-button jumper)
 - `online/connect4/` (2-player, see above)
