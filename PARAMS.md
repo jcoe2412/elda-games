@@ -244,7 +244,8 @@ empty and no card can be taken.
 ### Ping-pong-specific behaviour
 
 "Ping-pong" (en, fr) / "Pingpong" (nl): the table seen from above, your red bat on the left, the
-computer's black bat on the right (pictures made with Gemini, cut out: `bat_red.webp`, `bat_black.webp`).
+computer's black bat on the right: plain upright paddles drawn in code, so what you see is exactly
+what hits the ball (a ball grazing a paddle's end still counts).
 Only ↑ ↓ and OK are used, so it works on the simple remote too. ↑ ↓ move the bat as long as they are
 held (keyboard / Bluetooth remote, or the gamepad's d-pad and stick); OK serves. Where the ball meets
 the bat sets its angle; it gets a little faster with every hit of a rally and starts slow again at the

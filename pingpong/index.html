@@ -226,16 +226,13 @@ function playLose() { beep(200, "sawtooth", .35, .25, 0); beep(160, "sawtooth", 
 // ── Constants ──────────────────────────────────────────────────────────────
 const W = 780, H = 440;
 const EDGE = 10;                       // white edge line of the table
-// The bats are pictures seen from above (Gemini, cut out): the round blade faces the net and the
-// handle runs off the table end. BAT_H is the blade's height, BAT_W the whole picture's width.
-const BAT_H = 88, BAT_W = Math.round(BAT_H * 460 / 264);
-const FACE = 120;                      // from the table end to the face of a bat
-const YOU_X  = FACE - BAT_W;           // left picture: its right edge is the face
-const THEM_X = W - FACE;               // right picture: its left edge is the face
-const batImg = { you: new Image(), them: new Image() };
-batImg.you.src = "bat_red.webp";
-batImg.them.src = "bat_black.webp";
-const BAT_SPEED = 520;                 // px/s, well above the ball's vertical speed
+// The bats are plain upright paddles: what you see is exactly what hits the ball.
+const BAT_H = 100, BAT_W = 18;
+const FACE = 70;                       // from the table end to the face of a bat
+const YOU_X  = FACE - BAT_W;           // left paddle: its right edge is the face
+const THEM_X = W - FACE;               // right paddle: its left edge is the face
+const GRACE = 4;                       // a ball just grazing a paddle's end still counts
+const BAT_SPEED = 460;                 // px/s, well above the ball's vertical speed
 const BALL_R = 9;
 const MAX_ANGLE = 55 * Math.PI / 180;
 const WIN_POINTS = 7;
@@ -397,7 +394,7 @@ function update(dt) {
     if (crosses(face, px - BALL_R, ball.x - BALL_R)) {
       const f = (px - BALL_R - face) / ((px - BALL_R) - (ball.x - BALL_R));
       const y = py + (ball.y - py) * f;
-      if (y >= youY - BALL_R && y <= youY + BAT_H + BALL_R) {
+      if (y >= youY - BALL_R - GRACE && y <= youY + BAT_H + BALL_R + GRACE) {
         ball.x = face + BALL_R; ball.y = y;
         hit("you", (y - (youY + BAT_H / 2)) / (BAT_H / 2));
       }
@@ -407,7 +404,7 @@ function update(dt) {
     if (crosses(face, px + BALL_R, ball.x + BALL_R)) {
       const f = (face - (px + BALL_R)) / ((ball.x + BALL_R) - (px + BALL_R));
       const y = py + (ball.y - py) * f;
-      if (y >= themY - BALL_R && y <= themY + BAT_H + BALL_R) {
+      if (y >= themY - BALL_R - GRACE && y <= themY + BAT_H + BALL_R + GRACE) {
         ball.x = face - BALL_R; ball.y = y;
         hit("them", (y - (themY + BAT_H / 2)) / (BAT_H / 2));
       }
@@ -456,19 +453,13 @@ function drawTable() {
   ctx.drawImage(tableCache, 0, 0);
 }
 
-function drawBat(x, y, img, rubber) {
-  if (img.complete && img.naturalWidth) {
-    ctx.save();
-    ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = 10; ctx.shadowOffsetX = 4; ctx.shadowOffsetY = 7;
-    ctx.drawImage(img, x, y, BAT_W, BAT_H);
-    ctx.restore();
-    return;
-  }
-  // until the picture has loaded: a plain blade
-  ctx.fillStyle = rubber;
-  ctx.beginPath();
-  ctx.ellipse(x === YOU_X ? x + BAT_W - BAT_H * .55 : x + BAT_H * .55, y + BAT_H / 2, BAT_H * .55, BAT_H / 2, 0, 0, Math.PI * 2);
-  ctx.fill();
+function drawBat(x, y, rubber, edge) {
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = 8; ctx.shadowOffsetX = 3; ctx.shadowOffsetY = 5;
+  ctx.fillStyle = edge; roundRect(x - 2, y - 2, BAT_W + 4, BAT_H + 4, 9); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = rubber; roundRect(x, y, BAT_W, BAT_H, 7); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.22)"; roundRect(x + 3, y + 5, 4, BAT_H - 10, 2); ctx.fill();
 }
 
 function render() {
@@ -481,8 +472,8 @@ function render() {
   ctx.fillText(String(you),  W * .25, H * .5);
   ctx.fillText(String(them), W * .75, H * .5);
 
-  drawBat(YOU_X,  youY,  batImg.you,  "#d4282e");
-  drawBat(THEM_X, themY, batImg.them, "#22242b");
+  drawBat(YOU_X,  youY,  "#e0262b", "#f4f6fa");
+  drawBat(THEM_X, themY, "#24262e", "#f4f6fa");
 
   // a short fading trail, then the ball with its shadow
   trail.forEach((p, i) => {
