@@ -1,9 +1,9 @@
 # Game URL Parameters
 
-All fourteen single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
+All fifteen single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
 `memory/index.html`, `breakout/index.html`, `tetris/index.html`, `puzzle/index.html`,
 `code/index.html`, `naval/index.html`, `sudoku/index.html`, `words/index.html`,
-`eights/index.html`, `mines/index.html` and `peaks/index.html`) accept the following
+`eights/index.html`, `mines/index.html`, `peaks/index.html` and `pingpong/index.html`) accept the following
 query-string parameters. Parameters can be combined freely, e.g.:
 
     memory/index.html?lang=fr&voice=0&pairs=4
@@ -238,3 +238,20 @@ empty and no card can be taken.
 | Parameter | Value | Effect |
 |-----------|-------|--------|
 | `hints`   | `1` *(default)* / `0` | with `1`, the cards that can be taken are outlined in green |
+
+---
+
+### Ping-pong-specific behaviour
+
+"Ping-pong" (en, fr) / "Pingpong" (nl): the table seen from above, your red bat on the left, the
+computer's black bat on the right (pictures made with Gemini, cut out: `bat_red.webp`, `bat_black.webp`).
+Only ↑ ↓ and OK are used, so it works on the simple remote too. ↑ ↓ move the bat as long as they are
+held (keyboard / Bluetooth remote, or the gamepad's d-pad and stick); OK serves. Where the ball meets
+the bat sets its angle; it gets a little faster with every hit of a rally and starts slow again at the
+next serve. The serve changes every two points; the first to 7 points wins. The computer sometimes
+misjudges a ball (more often on easy, and more as a rally gets long), so a game lasts about 2 to 3
+minutes. Voice speaks only at the start and the end of a game.
+
+| Parameter | Value | Effect |
+|-----------|-------|--------|
+| `level`   | `easy` *(default)* / `normal` / `hard` | how well the computer plays, and how fast the ball goes (hard is meant for the grandchildren) |

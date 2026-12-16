@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Ping-pong</title>
+<style>
+  :root {
+    --bg:     #0e0e1c;
+    --green:  #22bb33;
+    --red:    #dd2200;
+    --yellow: #ddaa00;
+    --dim:    #666;
+    --text:   #e0e0e0;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: radial-gradient(ellipse at 50% 40%, #23233f 0%, var(--bg) 75%);
+    color: var(--text);
+    font-family: 'Segoe UI', Arial, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; user-select: none;
+  }
+  #game {
+    display: flex; flex-direction: column;
+    align-items: center; gap: 0.7rem;
+    padding: 0.5rem;
+  }
+  h1 { font-size: 3rem; font-weight: 900; letter-spacing: .06em; }
+  #status {
+    font-size: 2rem; font-weight: 700; min-height: 2.5rem;
+    text-align: center; letter-spacing: .02em;
+    transition: color .25s;
+  }
+  #status.idle    { color: var(--dim); }
+  #status.waiting { color: var(--yellow); }
+  #status.win     { color: var(--green); }
+  #status.lose    { color: var(--red); }
+  #board {
+    width: min(88vw, 132vh);
+    aspect-ratio: 780 / 440;
+    border-radius: 10px;
+    box-shadow: 0 10px 34px rgba(0,0,0,.6);
+    display: block;
+  }
+  #meta {
+    display: flex; align-items: center; gap: 1.5rem;
+    color: var(--dim); font-size: 1.1rem;
+  }
+  #score { color: var(--text); font-weight: 600; }
+</style>
+</head>
+<body>
+<div id="game">
+  <h1 id="title-el"></h1>
+  <div id="status" class="idle"></div>
+  <canvas id="board" width="780" height="440"></canvas>
+  <div id="meta">
+    <span id="score"></span>
+    <span id="hint"></span>
+  </div>
+</div>
+
+<script>
+// ── Parameters ────────────────────────────────────────────────────────────
+// ?lang=en (default) | fr | nl     ?voice=0 silences speech     ?level=easy (default) | normal | hard
+const PARAMS = new URLSearchParams(location.search);
+const LANG = (() => {
+  const l = (PARAMS.get("lang") || "en").split(/[-_]/)[0].toLowerCase();
+  return ["fr", "nl"].includes(l) ? l : "en";
+})();
+
+const T = {
+  en: {
+    title:      "Ping-pong",
+    yourServe:  "Your serve: press OK",
+    theirServe: "The computer serves",
+    pointYou:   "Point for you!",
+    pointThem:  "Point for the computer",
+    youWin:     "You win! 🎉",
+    youLose:    "The computer wins",
+    pressAgain: "Press any key to play again",
+    hint:       "↑ ↓  move   OK  serve",
+    score:      (a, b) => `You ${a} – ${b} Computer`,
+  },
+  fr: {
+    title:      "Ping-pong",
+    yourServe:  "À vous de servir : appuyez sur OK",
+    theirServe: "L'ordinateur sert",
+    pointYou:   "Point pour vous !",
+    pointThem:  "Point pour l'ordinateur",
+    youWin:     "Vous gagnez ! 🎉",
+    youLose:    "L'ordinateur gagne",
+    pressAgain: "Appuyez sur une touche pour rejouer",
+    hint:       "↑ ↓  déplacer   OK  servir",
+    score:      (a, b) => `Vous ${a} – ${b} Ordinateur`,
+  },
+  nl: {
+    title:      "Pingpong",
+    yourServe:  "U serveert: druk op OK",
+    theirServe: "De computer serveert",
+    pointYou:   "Punt voor u!",
+    pointThem:  "Punt voor de computer",
+    youWin:     "U wint! 🎉",
+    youLose:    "De computer wint",
+    pressAgain: "Druk een toets in om opnieuw te spelen",
+    hint:       "↑ ↓  bewegen   OK  serveren",
+    score:      (a, b) => `U ${a} – ${b} Computer`,
+  },
+}[LANG];
+
+// ── Text-to-speech ────────────────────────────────────────────────────────
+const VOICE = PARAMS.get("voice") !== "0";
+const SPEECH_LANG = { en: "en-US", fr: "fr-FR", nl: "nl-NL" }[LANG];
+
+// Spoken only at the start and the end of a game, never at every point.
+const TV = {
+  en: {
+    ready:      "Move your bat up and down. Press OK to serve. The first to seven points wins.",
+    youWin:     "Congratulations, you win!",
+    youLose:    "The computer wins this time. Better luck next time!",
+    pressAgain: "Press any key to play again.",
+  },
+  fr: {
+    ready:      "Déplacez votre raquette vers le haut et vers le bas. Appuyez sur OK pour servir. Le premier à sept points gagne.",
+    youWin:     "Félicitations, vous gagnez !",
+    youLose:    "L'ordinateur gagne cette fois. Bonne chance la prochaine fois !",
+    pressAgain: "Appuyez sur une touche pour rejouer.",
+  },
+  nl: {
+    ready:      "Beweeg uw batje omhoog en omlaag. Druk op OK om te serveren. Wie eerst zeven punten heeft, wint.",
+    youWin:     "Gefeliciteerd, u wint!",
+    youLose:    "De computer wint deze keer. Veel succes de volgende keer!",
+    pressAgain: "Druk een toets in om opnieuw te spelen.",
+  },
+}[LANG];
+
+let _voice = null, _ttsReady = false;
+function _pickVoice() {
+  const vv = window.speechSynthesis.getVoices();
+  _voice = vv.find(v => v.lang === SPEECH_LANG  && v.localService)
+        || vv.find(v => v.lang.startsWith(LANG) && v.localService)
+        || vv.find(v => v.lang === SPEECH_LANG)
+        || vv.find(v => v.lang.startsWith(LANG))
+        || null;
+}
+function ensureTTS() {
+  if (!VOICE || _ttsReady || !window.speechSynthesis) return;
+  _ttsReady = true;
+  const init = () => {
+    _pickVoice();
+    for (const text of Object.values(TV)) {
+      const u = new SpeechSynthesisUtterance(text);
+      if (_voice) u.voice = _voice;
+      u.lang = SPEECH_LANG; u.volume = 0; u.rate = 1.5;
+      window.speechSynthesis.speak(u);
+    }
+  };
+  if (window.speechSynthesis.getVoices().length) init();
+  else window.speechSynthesis.addEventListener('voiceschanged', init, { once: true });
+}
+
+// Inside EldaTV the TV speaks for the game (its browser has no voice); see PARAMS.md.
+const EldaHostSpeech = (() => {
+  let available = false, seq = 0;
+  const pending = new Map();
+  const settleAll = () => { pending.forEach(r => r()); pending.clear(); };
+  window.addEventListener("message", (e) => {
+    if (e.source !== window.parent || window.parent === window) return;
+    const d = e.data || {};
+    if (d.type === "elda_host" && d.speech) available = true;
+    else if (d.type === "elda_spoken" && pending.has(d.id)) { pending.get(d.id)(); pending.delete(d.id); }
+  });
+  if (window.parent !== window) window.parent.postMessage({ type: "elda_hello" }, "*");
+  function speak(text) {
+    settleAll();
+    const id = ++seq;
+    return new Promise(resolve => {
+      pending.set(id, resolve);
+      window.parent.postMessage({ type: "elda_speak", id, text }, "*");
+      setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve(); } }, 10000);
+    });
+  }
+  return { get available() { return available; }, speak };
+})();
+
+function speak(text) {
+  if (VOICE && EldaHostSpeech.available) return EldaHostSpeech.speak(text);
+  if (!VOICE || !window.speechSynthesis) return Promise.resolve();
+  window.speechSynthesis.cancel();
+  return new Promise(resolve => {
+    const u = new SpeechSynthesisUtterance(text);
+    if (_voice) u.voice = _voice;
+    u.lang = SPEECH_LANG; u.rate = 1.05; u.volume = 1.0;
+    u.onend = resolve; u.onerror = resolve;
+    window.speechSynthesis.speak(u);
+  });
+}
+
+// ── Audio ──────────────────────────────────────────────────────────────────
+let audioCtx = null;
+function getCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+function unlockAudio() { if (audioCtx?.state === "suspended") audioCtx.resume(); }
+function beep(freq, type, duration, volume = 0.35, startDelay = 0) {
+  try {
+    const ctx = getCtx(), osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = type; osc.frequency.value = freq;
+    const t = ctx.currentTime + startDelay;
+    gain.gain.setValueAtTime(volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    osc.start(t); osc.stop(t + duration);
+  } catch (_) {}
+}
+function playBat()   { beep(880, "sine", 0.05, 0.4); beep(440, "triangle", 0.04, 0.2); }
+function playEdge()  { beep(330, "triangle", 0.05, 0.3); }
+function playPointYou()  { beep(660, "sine", .15, .35); beep(880, "sine", .2, .35, .12); }
+function playPointThem() { beep(300, "sine", .18, .3); beep(220, "sine", .22, .3, .14); }
+function playWin()  { [[523,0],[659,.14],[784,.28],[1046,.42]].forEach(([f,d]) => beep(f,"sine",.28,.4,d)); }
+function playLose() { beep(200, "sawtooth", .35, .25, 0); beep(160, "sawtooth", .45, .25, .35); }
+
+// ── Constants ──────────────────────────────────────────────────────────────
+const W = 780, H = 440;
+const EDGE = 10;                       // white edge line of the table
+// The bats are pictures seen from above (Gemini, cut out): the round blade faces the net and the
+// handle runs off the table end. BAT_H is the blade's height, BAT_W the whole picture's width.
+const BAT_H = 88, BAT_W = Math.round(BAT_H * 460 / 264);
+const FACE = 120;                      // from the table end to the face of a bat
+const YOU_X  = FACE - BAT_W;           // left picture: its right edge is the face
+const THEM_X = W - FACE;               // right picture: its left edge is the face
+const batImg = { you: new Image(), them: new Image() };
+batImg.you.src = "bat_red.webp";
+batImg.them.src = "bat_black.webp";
+const BAT_SPEED = 520;                 // px/s, well above the ball's vertical speed
+const BALL_R = 9;
+const MAX_ANGLE = 55 * Math.PI / 180;
+const WIN_POINTS = 7;
+
+// Computer strength. speed = how fast its bat moves; miss = the chance it misjudges a ball
+// (it then aims beside it), growing by 2 % with every hit of the rally so long rallies end;
+// react = how far across the table the ball must come before it starts to follow;
+// ball = start and top speed of the ball.
+const LEVELS = {
+  easy:   { speed: 230, miss: 0.30, react: 0.45, ball: [210, 320] },
+  normal: { speed: 300, miss: 0.16, react: 0.25, ball: [235, 385] },
+  hard:   { speed: 400, miss: 0.08, react: 0.05, ball: [260, 450] },
+};
+const LEVEL = LEVELS[PARAMS.get("level")] || LEVELS.easy;
+
+// ── State ──────────────────────────────────────────────────────────────────
+let youY = (H - BAT_H) / 2, themY = (H - BAT_H) / 2;
+let ball = { x: 0, y: 0, vx: 0, vy: 0, speed: 0 };
+let keyHeld = { up: false, down: false };      // keyboard and gamepad kept apart (see Breakout)
+let padHeld = { up: false, down: false };
+let you = 0, them = 0;
+let server = "you";
+let phase = "serve";      // serve | playing | point | gameover
+let aimOffset = 0;        // where on its bat the computer aims (beside the bat when it misjudges)
+let rallyHits = 0;
+let serveTimer = null, inputBlockedUntil = 0;
+let trail = [];
+let lastT = null;
+
+// ── DOM ────────────────────────────────────────────────────────────────────
+const statusEl = document.getElementById("status");
+const canvas   = document.getElementById("board");
+const ctx      = canvas.getContext("2d");
+const scoreEl  = document.getElementById("score");
+document.getElementById("title-el").textContent = T.title;
+document.getElementById("hint").textContent     = T.hint;
+function setStatus(text, cls) { statusEl.textContent = text; statusEl.className = cls; }
+function updateMeta() { scoreEl.textContent = T.score(you, them); }
+
+// ── Game flow ──────────────────────────────────────────────────────────────
+function placeBallForServe() {
+  ball.vx = ball.vy = 0;
+  trail = [];
+  if (server === "you") { ball.x = YOU_X + BAT_W + BALL_R + 2;  ball.y = youY + BAT_H / 2; }
+  else                  { ball.x = THEM_X - BALL_R - 2;         ball.y = themY + BAT_H / 2; }
+}
+
+function startServe() {
+  clearTimeout(serveTimer);
+  phase = "serve";
+  placeBallForServe();
+  if (server === "you") setStatus(T.yourServe, "waiting");
+  else {
+    setStatus(T.theirServe, "idle");
+    serveTimer = setTimeout(() => { if (phase === "serve" && server === "them") hit("them", (Math.random() - .5) * 0.8); }, 1300);
+  }
+}
+
+// Send the ball from a bat: pos is where it touched the bat, -1 (top) … 1 (bottom).
+function hit(who, pos) {
+  if (phase === "serve") { rallyHits = 0; setStatus("", "idle"); }
+  ball.speed = phase === "serve" ? LEVEL.ball[0] : Math.min(LEVEL.ball[1], ball.speed * 1.06);
+  const a = Math.max(-1, Math.min(1, pos)) * MAX_ANGLE;
+  ball.vx = (who === "you" ? 1 : -1) * ball.speed * Math.cos(a);
+  ball.vy = ball.speed * Math.sin(a);
+  phase = "playing";
+  if (who === "you") {
+    rallyHits++;
+    const misjudge = Math.random() < LEVEL.miss + 0.02 * rallyHits;
+    aimOffset = misjudge
+      ? (Math.random() < .5 ? -1 : 1) * (BAT_H / 2 + BALL_R + 8 + Math.random() * 30)
+      : (Math.random() * 2 - 1) * 30;
+  }
+  playBat();
+}
+
+function serve() {
+  if (phase !== "serve" || server !== "you") return;
+  hit("you", (Math.random() - .5) * 0.8);
+}
+
+function point(winner) {
+  if (winner === "you") { you++; playPointYou(); } else { them++; playPointThem(); }
+  updateMeta();
+  if (you >= WIN_POINTS || them >= WIN_POINTS) { endGame(you > them); return; }
+  phase = "point";
+  setStatus(winner === "you" ? T.pointYou : T.pointThem, winner === "you" ? "win" : "lose");
+  // Serve changes every two points, as at the table.
+  server = Math.floor((you + them) / 2) % 2 === 0 ? "you" : "them";
+  serveTimer = setTimeout(startServe, 1200);
+}
+
+function endGame(won) {
+  phase = "gameover";
+  clearTimeout(serveTimer);
+  inputBlockedUntil = performance.now() + 1500;   // a held key must not restart at once
+  if (won) { setStatus(T.youWin, "win"); speak(TV.youWin); playWin(); }
+  else     { setStatus(T.youLose, "lose"); speak(TV.youLose); playLose(); }
+  setTimeout(() => { if (phase === "gameover") { setStatus(T.pressAgain, "idle"); speak(TV.pressAgain); } }, 2200);
+}
+
+function newGame() {
+  ensureTTS();
+  you = them = 0;
+  server = "you";
+  youY = themY = (H - BAT_H) / 2;
+  updateMeta();
+  startServe();
+  speak(TV.ready);
+}
+
+// ── Update ─────────────────────────────────────────────────────────────────
+// Where the ball will cross x, bouncing off the long edges.
+function predictY(x) {
+  if (ball.vx === 0) return H / 2;
+  const t = (x - ball.x) / ball.vx;
+  if (t < 0) return H / 2;
+  const lo = BALL_R, span = H - 2 * BALL_R;
+  let y = ball.y + ball.vy * t - lo;
+  const m = ((y % (2 * span)) + 2 * span) % (2 * span);
+  return lo + (m <= span ? m : 2 * span - m);
+}
+
+function moveToward(y, target, speed, dt) {
+  const d = target - y, step = speed * dt;
+  return Math.abs(d) <= step ? target : y + Math.sign(d) * step;
+}
+const clampBat = y => Math.max(0, Math.min(H - BAT_H, y));
+
+function update(dt) {
+  // Your bat
+  const up = keyHeld.up || padHeld.up, down = keyHeld.down || padHeld.down;
+  if (up)   youY -= BAT_SPEED * dt;
+  if (down) youY += BAT_SPEED * dt;
+  youY = clampBat(youY);
+
+  // Computer's bat
+  let target = H / 2;
+  if (phase === "playing" && ball.vx > 0 && ball.x > W * LEVEL.react) target = predictY(THEM_X) + aimOffset;
+  else if (phase === "serve" && server === "them") target = themY + BAT_H / 2;
+  themY = clampBat(moveToward(themY + BAT_H / 2, target, LEVEL.speed, dt) - BAT_H / 2);
+
+  if (phase === "serve") { placeBallForServe(); return; }
+  if (phase !== "playing") return;
+
+  const px = ball.x, py = ball.y;
+  ball.x += ball.vx * dt;
+  ball.y += ball.vy * dt;
+  trail.push({ x: ball.x, y: ball.y });
+  if (trail.length > 7) trail.shift();
+
+  if (ball.y < BALL_R)     { ball.y = 2 * BALL_R - ball.y;           ball.vy = Math.abs(ball.vy);  playEdge(); }
+  if (ball.y > H - BALL_R) { ball.y = 2 * (H - BALL_R) - ball.y;     ball.vy = -Math.abs(ball.vy); playEdge(); }
+
+  // A bat is hit when the ball's front crosses the bat's face during this frame (no tunnelling).
+  const crosses = (faceX, before, after) => (before - faceX) * (after - faceX) <= 0 && before !== after;
+  if (ball.vx < 0) {
+    const face = YOU_X + BAT_W;
+    if (crosses(face, px - BALL_R, ball.x - BALL_R)) {
+      const f = (px - BALL_R - face) / ((px - BALL_R) - (ball.x - BALL_R));
+      const y = py + (ball.y - py) * f;
+      if (y >= youY - BALL_R && y <= youY + BAT_H + BALL_R) {
+        ball.x = face + BALL_R; ball.y = y;
+        hit("you", (y - (youY + BAT_H / 2)) / (BAT_H / 2));
+      }
+    }
+  } else {
+    const face = THEM_X;
+    if (crosses(face, px + BALL_R, ball.x + BALL_R)) {
+      const f = (face - (px + BALL_R)) / ((ball.x + BALL_R) - (px + BALL_R));
+      const y = py + (ball.y - py) * f;
+      if (y >= themY - BALL_R && y <= themY + BAT_H + BALL_R) {
+        ball.x = face - BALL_R; ball.y = y;
+        hit("them", (y - (themY + BAT_H / 2)) / (BAT_H / 2));
+      }
+    }
+  }
+
+  if (ball.x < -BALL_R * 2)     point("them");
+  else if (ball.x > W + BALL_R * 2) point("you");
+}
+
+// ── Render ─────────────────────────────────────────────────────────────────
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  if (ctx.roundRect) { ctx.roundRect(x, y, w, h, r); return; }
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);         ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+let tableCache = null;
+function drawTable() {
+  if (!tableCache) {
+    tableCache = document.createElement("canvas");
+    tableCache.width = W; tableCache.height = H;
+    const c = tableCache.getContext("2d");
+    const g = c.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#1f5fae"); g.addColorStop(1, "#174a8c");
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    // a soft light from above
+    const l = c.createRadialGradient(W / 2, H * .35, 20, W / 2, H * .35, W * .6);
+    l.addColorStop(0, "rgba(255,255,255,.10)"); l.addColorStop(1, "rgba(255,255,255,0)");
+    c.fillStyle = l; c.fillRect(0, 0, W, H);
+    c.strokeStyle = "#f4f6fa"; c.lineWidth = EDGE;
+    c.strokeRect(EDGE / 2, EDGE / 2, W - EDGE, H - EDGE);
+    c.lineWidth = 3;
+    c.beginPath(); c.moveTo(EDGE, H / 2); c.lineTo(W - EDGE, H / 2); c.stroke();
+    // the net, seen from above: a shadow, the white top band and the two posts
+    c.fillStyle = "rgba(0,0,0,.28)"; c.fillRect(W / 2 + 3, 0, 8, H);
+    c.fillStyle = "#e9edf3";         c.fillRect(W / 2 - 3, 0, 6, H);
+    c.fillStyle = "rgba(40,40,50,.55)";
+    for (let y = 4; y < H; y += 8) c.fillRect(W / 2 - 3, y, 6, 1);
+    c.fillStyle = "#2a2a33";
+    c.fillRect(W / 2 - 6, 0, 12, 8); c.fillRect(W / 2 - 6, H - 8, 12, 8);
+  }
+  ctx.drawImage(tableCache, 0, 0);
+}
+
+function drawBat(x, y, img, rubber) {
+  if (img.complete && img.naturalWidth) {
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = 10; ctx.shadowOffsetX = 4; ctx.shadowOffsetY = 7;
+    ctx.drawImage(img, x, y, BAT_W, BAT_H);
+    ctx.restore();
+    return;
+  }
+  // until the picture has loaded: a plain blade
+  ctx.fillStyle = rubber;
+  ctx.beginPath();
+  ctx.ellipse(x === YOU_X ? x + BAT_W - BAT_H * .55 : x + BAT_H * .55, y + BAT_H / 2, BAT_H * .55, BAT_H / 2, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function render() {
+  drawTable();
+
+  // the score, large and faint on each half
+  ctx.font = "900 120px 'Segoe UI', Arial, sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillStyle = "rgba(255,255,255,.13)";
+  ctx.fillText(String(you),  W * .25, H * .5);
+  ctx.fillText(String(them), W * .75, H * .5);
+
+  drawBat(YOU_X,  youY,  batImg.you,  "#d4282e");
+  drawBat(THEM_X, themY, batImg.them, "#22242b");
+
+  // a short fading trail, then the ball with its shadow
+  trail.forEach((p, i) => {
+    ctx.beginPath(); ctx.arc(p.x, p.y, BALL_R * (i + 1) / trail.length * .8, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255,180,90,${.05 + .05 * i})`; ctx.fill();
+  });
+  ctx.beginPath(); ctx.arc(ball.x + 5, ball.y + 7, BALL_R, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.fill();
+  const bg = ctx.createRadialGradient(ball.x - 3, ball.y - 3, 1, ball.x, ball.y, BALL_R);
+  bg.addColorStop(0, "#fff4e6"); bg.addColorStop(1, "#ff8c1a");
+  ctx.beginPath(); ctx.arc(ball.x, ball.y, BALL_R, 0, Math.PI * 2);
+  ctx.fillStyle = bg; ctx.fill();
+}
+
+function frame(t) {
+  if (lastT === null) lastT = t;
+  const dt = Math.min((t - lastT) / 1000, 0.033);
+  lastT = t;
+  update(dt);
+  render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ── Keyboard (the remote over Bluetooth, or a real keyboard) ───────────────
+const back = () => window.parent.postMessage({ type: "elda_back" }, "*");
+document.addEventListener("keydown", e => {
+  unlockAudio();
+  ensureTTS();
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
+  if (phase === "gameover") {
+    if (e.key === "Escape") { back(); return; }
+    if (e.repeat || performance.now() < inputBlockedUntil) return;
+    newGame(); return;
+  }
+  switch (e.key) {
+    case "ArrowUp":   keyHeld.up   = true; break;
+    case "ArrowDown": keyHeld.down = true; break;
+    case "Enter":
+    case " ":         serve(); break;
+    case "Escape":    back(); break;
+  }
+});
+document.addEventListener("keyup", e => {
+  if (e.key === "ArrowUp")   keyHeld.up   = false;
+  if (e.key === "ArrowDown") keyHeld.down = false;
+});
+window.addEventListener("blur", () => { keyHeld.up = keyHeld.down = false; });
+
+// ── Gamepad (the IR remote's virtual pad, an 8BitDo, the arcade base) ──────
+function eldaPad() {
+  const pads = [...(navigator.getGamepads?.() || [])].filter(p => p && p.connected);
+  if (pads.length <= 1) return pads[0] || null;
+  const n = Math.max(...pads.map(p => p.buttons.length));
+  return {
+    buttons: Array.from({ length: n }, (_, i) => ({ pressed: pads.some(p => p.buttons[i]?.pressed) })),
+    axes: [0, 1].map(a => pads.reduce((v, p) => Math.abs(p.axes[a] || 0) > Math.abs(v) ? p.axes[a] : v, 0)),
+  };
+}
+let _gpPrev = [];
+function pollGamepad() {
+  const gp = eldaPad();
+  if (gp) {
+    unlockAudio();
+    const hit_ = i => gp.buttons[i]?.pressed && !_gpPrev[i];
+    if (phase === "gameover") {
+      if (hit_(9) || hit_(1)) back();
+      else if (performance.now() >= inputBlockedUntil && [0,2,3,12,13,14,15].some(hit_)) newGame();
+      padHeld.up = padHeld.down = false;
+    } else {
+      padHeld.up   = gp.buttons[12]?.pressed || gp.axes[1] < -.35;
+      padHeld.down = gp.buttons[13]?.pressed || gp.axes[1] >  .35;
+      if (hit_(0)) serve();
+      if (hit_(1) || hit_(9)) back();
+    }
+    _gpPrev = gp.buttons.map(b => b.pressed);
+  } else {
+    padHeld.up = padHeld.down = false;
+  }
+  requestAnimationFrame(pollGamepad);
+}
+requestAnimationFrame(pollGamepad);
+
+newGame();
+</script>
+</body>
+</html>

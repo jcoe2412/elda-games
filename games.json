@@ -732,5 +732,57 @@
         ]
       }
     ]
+  },
+  {
+    "id": "pingpong",
+    "label": "Ping-pong",
+    "labels": {
+      "en": "Ping-pong",
+      "fr": "Ping-pong",
+      "nl": "Pingpong"
+    },
+    "description": {
+      "en": "Move your bat up and down and send the ball back to the computer. The first to seven points wins.",
+      "fr": "Déplacez votre raquette vers le haut et vers le bas et renvoyez la balle à l'ordinateur. Le premier à sept points gagne.",
+      "nl": "Beweeg uw batje omhoog en omlaag en sla de bal terug naar de computer. Wie eerst zeven punten heeft, wint."
+    },
+    "thumbnail": "pingpong/thumbnail.svg",
+    "options": [
+      {
+        "param": "level",
+        "label": {
+          "en": "Difficulty",
+          "fr": "Difficulté",
+          "nl": "Moeilijkheid"
+        },
+        "default": "easy",
+        "choices": [
+          {
+            "value": "easy",
+            "label": {
+              "en": "Easy",
+              "fr": "Facile",
+              "nl": "Makkelijk"
+            }
+          },
+          {
+            "value": "normal",
+            "label": {
+              "en": "Normal",
+              "fr": "Normal",
+              "nl": "Normaal"
+            }
+          },
+          {
+            "value": "hard",
+            "label": {
+              "en": "Hard: for the grandchildren",
+              "fr": "Difficile : pour les petits-enfants",
+              "nl": "Moeilijk: voor de kleinkinderen"
+            }
+          }
+        ]
+      }
+    ]
   }
 ]
