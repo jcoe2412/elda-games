@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Full Car Park</title>
+<style>
+  :root {
+    --bg:      #0e0e1c;
+    --accent:  #6c63ff;
+    --green:   #22bb33;
+    --red:     #dd2200;
+    --dim:     #555;
+    --text:    #e0e0e0;
+    --cols: 10; --rows: 7;
+    --cell: min(calc(75vh / (var(--rows) + 1)), calc(66vw / (var(--cols) + 1)));
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; background: var(--bg); color: var(--text);
+    font-family: 'Segoe UI', Arial, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; user-select: none;
+  }
+  #game { display: flex; flex-direction: column; align-items: center; gap: .5rem; padding: .3rem; }
+  h1 { font-size: 2.4rem; font-weight: 900; letter-spacing: .06em; }
+  #status { font-size: 1.9rem; font-weight: 700; min-height: 2.4rem; text-align: center; letter-spacing: .02em; transition: color .25s; }
+  #status.your-turn { color: #4488ff; }
+  #status.bad       { color: #ff6b4a; }
+  #status.win       { color: #35d04a; }
+  #status.idle      { color: #9a9ac0; }
+
+  #main { display: flex; align-items: flex-start; gap: 2.2rem; }
+
+  /* The car park: a strip of road all round (half a square), the bays in the middle */
+  #board { position: relative; overflow: hidden; border-radius: 16px; background: #34353f; border: 3px solid #2a2a5a;
+           width: calc(var(--cell) * (var(--cols) + 1)); height: calc(var(--cell) * (var(--rows) + 1)); box-sizing: content-box; }
+  #lot { position: absolute; left: calc(var(--cell) * .5); top: calc(var(--cell) * .5);
+         width: calc(var(--cell) * var(--cols)); height: calc(var(--cell) * var(--rows)); background-color: #44454f; border-radius: 6px;
+         background-image: linear-gradient(to right, rgba(255,255,255,.13) 2px, transparent 2px), linear-gradient(to bottom, rgba(255,255,255,.13) 2px, transparent 2px);
+         background-size: var(--cell) var(--cell); }
+  /* the way ahead of the chosen car (easy level) */
+  #lane { position: absolute; display: none; background: rgba(255, 210, 63, .26); }
+  .car { position: absolute; height: var(--cell); cursor: pointer; z-index: 1; }
+  .car svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  .car.cursor::after, .car.hint::before, .car.hit::before { content: ""; position: absolute; inset: 1px; border-radius: calc(var(--cell) * .24); }
+  .car.cursor::after { border: 5px solid #ffd23f; box-shadow: 0 0 0 3px rgba(255, 210, 63, .4), 0 0 14px 4px rgba(255, 210, 63, .5); }
+  .car.hint::before { inset: -2px; border: 8px solid #35e05a; box-shadow: 0 0 0 3px #fff; animation: blink .8s ease-in-out infinite alternate; }
+  .car.hit::before { inset: -2px; border: 7px solid #ff4326; }
+  .car.cursor { z-index: 3; }
+  .car.moving { z-index: 4; }
+  @keyframes blink { from { opacity: 1; } to { opacity: .25; } }
+
+  #side { display: flex; flex-direction: column; gap: .8rem; padding-top: .3rem; width: 15rem; }
+  #left { font-size: 2.2rem; font-weight: 900; }
+  #bumps { font-size: 1.5rem; font-weight: 800; color: #9a9ac0; }
+  .legend { color: #9a9ac0; font-size: 1.12rem; line-height: 1.5; }
+  .legend b { color: var(--text); }
+</style>
+</head>
+<body>
+<div id="game">
+  <h1 id="title-el"></h1>
+  <div id="status" class="idle"></div>
+  <div id="main">
+    <div id="board"><div id="lot"><div id="lane"></div></div></div>
+    <div id="side">
+      <div id="left"></div>
+      <div id="bumps"></div>
+      <div class="legend" id="rules"></div>
+      <div class="legend" id="keys"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── i18n ──────────────────────────────────────────────────────────────────
+const PARAMS = new URLSearchParams(location.search);
+const LANG = (() => {
+  const l = (PARAMS.get("lang") || "en").split(/[-_]/)[0].toLowerCase();
+  return ["fr", "nl"].includes(l) ? l : "en";
+})();
+const T = {
+  en: {
+    title: "Full Car Park", yourTurn: "Which car can drive out?", blocked: "Another car is in the way!", hint: "Try the car with the green frame",
+    bumps: n => `Bumps: ${n}`, perfect: "Perfect! Not a single bump", youWin: "Well done! The car park is empty",
+    pressAgain: "Press any key for a new car park",
+    rules: "Each car drives straight ahead, the way its <b>arrow</b> points. Get them all out without a bump.",
+    keys: "<b>← → ↑ ↓</b> choose a car<br><b>OK</b> drive out",
+  },
+  fr: {
+    title: "Le parking complet", yourTurn: "Quelle voiture peut sortir ?", blocked: "Une autre voiture bloque le passage !", hint: "Essayez la voiture encadrée en vert",
+    bumps: n => `Chocs : ${n}`, perfect: "Parfait ! Pas un seul choc", youWin: "Bravo ! Le parking est vide",
+    pressAgain: "Appuyez sur une touche pour un nouveau parking",
+    rules: "Chaque voiture roule tout droit, dans le sens de sa <b>flèche</b>. Faites-les toutes sortir sans choc.",
+    keys: "<b>← → ↑ ↓</b> choisir une voiture<br><b>OK</b> la faire sortir",
+  },
+  nl: {
+    title: "De volle parking", yourTurn: "Welke auto kan wegrijden?", blocked: "Er staat een andere auto in de weg!", hint: "Probeer de auto met het groene kader",
+    bumps: n => `Botsingen: ${n}`, perfect: "Perfect! Geen enkele botsing", youWin: "Goed gedaan! De parking is leeg",
+    pressAgain: "Druk een toets in voor een nieuwe parking",
+    rules: "Elke auto rijdt rechtdoor, zoals zijn <b>pijl</b> wijst. Laat ze allemaal wegrijden zonder te botsen.",
+    keys: "<b>← → ↑ ↓</b> een auto kiezen<br><b>OK</b> laten wegrijden",
+  },
+}[LANG];
+
+// ── Text-to-speech ────────────────────────────────────────────────────────
+const VOICE = PARAMS.get("voice") !== "0";
+const SPEECH_LANG = { en: "en-US", fr: "fr-FR", nl: "nl-NL" }[LANG];
+const TV = {
+  en: { start: "The car park is full. Each car drives straight ahead, the way its arrow points. Choose a car with the arrows and press OK to drive it out." },
+  fr: { start: "Le parking est complet. Chaque voiture roule tout droit, dans le sens de sa flèche. Choisissez une voiture avec les flèches et appuyez sur OK pour la faire sortir." },
+  nl: { start: "De parking is vol. Elke auto rijdt rechtdoor, zoals zijn pijl wijst. Kies een auto met de pijltjes en druk op OK om hem te laten wegrijden." },
+}[LANG];
+let _voice = null, _ttsReady = false;
+function _pickVoice() {
+  const vv = window.speechSynthesis.getVoices();
+  _voice = vv.find(v => v.lang === SPEECH_LANG && v.localService) || vv.find(v => v.lang.startsWith(LANG) && v.localService)
+        || vv.find(v => v.lang === SPEECH_LANG) || vv.find(v => v.lang.startsWith(LANG)) || null;
+}
+function ensureTTS() {
+  if (!VOICE || _ttsReady || !window.speechSynthesis) return;
+  _ttsReady = true;
+  if (window.speechSynthesis.getVoices().length) _pickVoice();
+  else window.speechSynthesis.addEventListener('voiceschanged', _pickVoice, { once: true });
+}
+// Inside EldaTV the TV speaks for the game: "elda_hello" → "elda_host" {speech}; "elda_speak" → "elda_spoken".
+const EldaHostSpeech = (() => {
+  let available = false, seq = 0;
+  const pending = new Map();
+  const settleAll = () => { pending.forEach(r => r()); pending.clear(); };
+  window.addEventListener("message", (e) => {
+    if (e.source !== window.parent || window.parent === window) return;
+    const d = e.data || {};
+    if (d.type === "elda_host" && d.speech) available = true;
+    else if (d.type === "elda_spoken" && pending.has(d.id)) { pending.get(d.id)(); pending.delete(d.id); }
+  });
+  if (window.parent !== window) window.parent.postMessage({ type: "elda_hello" }, "*");
+  function speak(text) {
+    settleAll();
+    const id = ++seq;
+    return new Promise(resolve => {
+      pending.set(id, resolve);
+      window.parent.postMessage({ type: "elda_speak", id, text }, "*");
+      setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve(); } }, 10000);
+    });
+  }
+  return { get available() { return available; }, speak };
+})();
+function speak(text) {
+  if (VOICE && EldaHostSpeech.available) return EldaHostSpeech.speak(text);
+  if (!VOICE || !window.speechSynthesis) return Promise.resolve();
+  window.speechSynthesis.cancel();
+  return new Promise(resolve => {
+    const u = new SpeechSynthesisUtterance(text);
+    if (_voice) u.voice = _voice;
+    u.lang = SPEECH_LANG; u.rate = 1.05; u.volume = 1.0;
+    u.onend = resolve; u.onerror = resolve;
+    window.speechSynthesis.speak(u);
+  });
+}
+
+// ── Audio ──────────────────────────────────────────────────────────────────
+let audioCtx = null;
+function getCtx() { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); return audioCtx; }
+function unlockAudio() { if (audioCtx?.state === "suspended") audioCtx.resume(); }
+function beep(freq, type, duration, volume = 0.35, startDelay = 0) {
+  try {
+    const ctx = getCtx(), osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = type; osc.frequency.value = freq;
+    const t = ctx.currentTime + startDelay;
+    gain.gain.setValueAtTime(volume, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    osc.start(t); osc.stop(t + duration);
+  } catch (_) {}
+}
+const playTick = () => beep(620, "sine", 0.04, 0.10);
+const playBump = () => beep(160, "sine", 0.10, 0.18);
+const playHonk = () => [0, .2].forEach(d => { beep(392, "square", .14, .09, d); beep(494, "square", .14, .09, d); });
+const playCrash = () => { beep(95, "triangle", .2, .4); playHonk(); };
+const playWin  = () => [[523,0],[659,.13],[784,.26],[1046,.40]].forEach(([f,d]) => beep(f,"sine",.28,.4,d));
+function playDrive(sec) {                        // an engine note that climbs as the car leaves
+  try {
+    const ctx = getCtx(), o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
+    o.type = "triangle"; o.frequency.setValueAtTime(85, t); o.frequency.exponentialRampToValueAtTime(230, t + sec);
+    g.gain.setValueAtTime(.22, t); g.gain.exponentialRampToValueAtTime(.001, t + sec);
+    o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + sec);
+  } catch (_) {}
+}
+
+// ── The car park ───────────────────────────────────────────────────────────
+// ?level=easy|normal|hard: a bigger and fuller car park; on easy the way ahead of the chosen car is
+// lit, and a car that can leave is shown after two bumps in a row.
+const LEVELS = {
+  easy:   { cols: 8,  rows: 6, cars: 10, tangle: 1, tries: 1 },
+  normal: { cols: 10, rows: 7, cars: 18, tangle: 3, tries: 4 },
+  hard:   { cols: 13, rows: 8, cars: 30, tangle: 5, tries: 12 },
+};
+const LEVEL = LEVELS[PARAMS.get("level")] ? PARAMS.get("level") : "easy";
+const { cols: COLS, rows: ROWS, cars: CARS, tangle: TANGLE, tries: TRIES } = LEVELS[LEVEL];
+document.documentElement.style.setProperty("--cols", COLS);
+document.documentElement.style.setProperty("--rows", ROWS);
+
+const DR = [0, 1, 0, -1], DC = [1, 0, -1, 0];    // dir: 0 right, 1 down, 2 left, 3 up
+// A car: its top-left square (r, c), its length and its dir.
+function cellsOf(k) {
+  return Array.from({ length: k.len }, (_, i) => k.dir % 2 ? (k.r + i) * COLS + k.c : k.r * COLS + k.c + i);
+}
+// the squares between its nose and the edge, nearest first
+function pathOf(k) {
+  const out = [];
+  let r = k.r + (k.dir === 1 ? k.len : k.dir === 3 ? -1 : 0), c = k.c + (k.dir === 0 ? k.len : k.dir === 2 ? -1 : 0);
+  while (r >= 0 && r < ROWS && c >= 0 && c < COLS) { out.push(r * COLS + c); r += DR[k.dir]; c += DC[k.dir]; }
+  return out;
+}
+// Built backwards: a car is only added where it could drive out past those already there, so leaving in
+// the reverse order always empties the car park. And since a car that leaves only makes room, no
+// choice can ever get the player stuck. Places that block cars still free are preferred (TANGLE).
+function buildLot() {
+  const spots = [];
+  for (let dir = 0; dir < 4; dir++) for (const len of [2, 3])
+    for (let r = 0; r <= ROWS - (dir % 2 ? len : 1); r++) for (let c = 0; c <= COLS - (dir % 2 ? 1 : len); c++) {
+      const k = { r, c, len, dir };
+      spots.push({ ...k, cells: cellsOf(k), path: pathOf(k) });
+    }
+  let best = [], least = 1e9;
+  for (let attempt = 0; attempt < TRIES; attempt++) {
+    const taken = new Set(), lot = [];
+    while (lot.length < CARS) {
+      const free = lot.filter(k => !k.path.some(q => taken.has(q)));
+      const dirs = [0, 1, 2, 3].map(d => lot.filter(k => k.dir === d).length);
+      const long = lot.filter(k => k.len === 3).length;
+      let pick = null, top = -1e9;
+      for (const s of spots) {
+        if (s.cells.some(q => taken.has(q)) || s.path.some(q => taken.has(q))) continue;
+        if (s.len === 3 && long >= CARS * .3) continue;
+        const blocks = free.filter(k => k.path.some(q => s.cells.includes(q))).length;
+        // the middle fills up first: a car near its own exit would close the edge too early
+        const score = blocks * TANGLE + s.path.length * .35 - dirs[s.dir] * .5 + Math.random() * 3;
+        if (score > top) { top = score; pick = s; }
+      }
+      if (!pick) break;
+      lot.push(pick);
+      pick.cells.forEach(q => taken.add(q));
+    }
+    // of the full car parks tried, the one with the fewest cars free at the start
+    const open = lot.filter(k => !k.path.some(q => taken.has(q))).length;
+    if (lot.length > best.length || (lot.length === best.length && open < least)) { best = lot; least = open; }
+  }
+  return best;
+}
+
+// ── Drawing ────────────────────────────────────────────────────────────────
+// Seen from above, nose to the right (CSS turns it); 100 units = one square. Only the nose has the big
+// windscreen and the headlights, and the roof carries the arrow.
+const PAINT = ["#e0413a", "#2f7fe0", "#1fa35b", "#ef8a1f", "#8e55d9", "#17a2b0", "#d84c93", "#e8e9ef", "#6a7a94"];
+function carSvg(len, paint) {
+  const L = len * 100, x0 = 7, x1 = L - 7, van = len === 3;
+  const arrowInk = paint === "#e8e9ef" ? "#26263a" : "#fff";
+  const wheel = x => `<rect x="${x}" y="8" width="26" height="84" rx="6" fill="#15151c"/>`;
+  const roof0 = van ? 20 : 52, roof1 = L - 74, mid = (roof0 + roof1) / 2, a = van ? 46 : 31;
+  return `<svg viewBox="0 0 ${L} 100">${wheel(28)}${wheel(L - 58)}
+    <rect x="${x0}" y="13" width="${x1 - x0}" height="74" rx="20" fill="${paint}"/>
+    <rect x="${x0}" y="13" width="${x1 - x0}" height="74" rx="20" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="3"/>
+    <path d="M${L - 76} 20 L${L - 48} 25 Q${L - 41} 50 ${L - 48} 75 L${L - 76} 80 Q${L - 69} 50 ${L - 76} 20Z" fill="#1b2638"/>
+    <path d="M${L - 68} 27 L${L - 54} 30 L${L - 58} 46 L${L - 66} 46Z" fill="#fff" fill-opacity=".3"/>
+    ${van ? "" : `<path d="M46 22 L28 27 Q23 50 28 73 L46 78 Q41 50 46 22Z" fill="#1b2638"/>`}
+    <rect x="${roof0}" y="19" width="${roof1 - roof0 - 4}" height="62" rx="9" fill="#fff" fill-opacity=".13"/>
+    <rect x="${L - 19}" y="18" width="11" height="17" rx="5" fill="#fff3a8"/><rect x="${L - 19}" y="65" width="11" height="17" rx="5" fill="#fff3a8"/>
+    <rect x="8" y="19" width="7" height="14" rx="3" fill="#ff2d20"/><rect x="8" y="67" width="7" height="14" rx="3" fill="#ff2d20"/>
+    <path d="M${mid - a} 42 H${mid + a - 25} V26 L${mid + a} 50 L${mid + a - 25} 74 V58 H${mid - a}Z" fill="${arrowInk}" stroke="#000" stroke-opacity=".35" stroke-width="2"/>
+  </svg>`;
+}
+
+// ── State ──────────────────────────────────────────────────────────────────
+let cars = [], arrows = new Map(), cursor = null, bumps = 0, row = 0;  // row: bumps since the last car that left
+let phase = "play", busy = false, queued = false;   // phase: play | won
+let again = 0, run = 0, flashTimer = null;
+const EASY = LEVEL === "easy";
+
+const $ = id => document.getElementById(id);
+const statusEl = $("status"), lotEl = $("lot"), laneEl = $("lane");
+document.title = T.title;
+$("title-el").textContent = T.title;
+$("rules").innerHTML = T.rules;
+$("keys").innerHTML = T.keys;
+function setStatus(text, cls) { statusEl.textContent = text; statusEl.className = cls; }
+function flash(text, cls) {
+  setStatus(text, cls);
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => { if (phase === "play") setStatus(T.yourTurn, "your-turn"); }, 2200);
+}
+const midR = k => k.r + (k.dir % 2 ? k.len / 2 : .5), midC = k => k.c + (k.dir % 2 ? .5 : k.len / 2);
+const poseOf = (k, ahead = 0) => `translate(-50%, -50%) rotate(${k.dir * 90}deg) translateX(calc(var(--cell) * ${ahead}))`;
+function blockerOf(k) {                          // {gap: free squares ahead, car: the one in the way or null}
+  for (let i = 0; i < k.path.length; i++) {
+    const other = cars.find(o => o !== k && o.cells.includes(k.path[i]));
+    if (other) return { gap: i, car: other };
+  }
+  return { gap: k.path.length, car: null };
+}
+function place(k) {
+  const el = document.createElement("div");
+  el.className = "car";
+  el.style.cssText = `left:calc(var(--cell) * ${midC(k)});top:calc(var(--cell) * ${midR(k)});width:calc(var(--cell) * ${k.len});transform:${poseOf(k)}`;
+  el.innerHTML = carSvg(k.len, k.paint);
+  el.addEventListener("click", e => { e.stopPropagation(); unlockAudio(); if (phase !== "play") { restart(); return; } if (busy) return; cursor = k; render(); ok(); });
+  lotEl.appendChild(el);
+  k.el = el;
+}
+function render() {
+  cars.forEach(k => k.el.classList.toggle("cursor", phase === "play" && k === cursor));
+  const lane = EASY && cursor && phase === "play" && !busy ? cursor.path : [];
+  laneEl.style.display = lane.length ? "block" : "none";
+  if (lane.length) {
+    const rs = lane.map(q => Math.floor(q / COLS)), cs = lane.map(q => q % COLS);
+    const r = Math.min(...rs), c = Math.min(...cs), h = Math.max(...rs) - r + 1, w = Math.max(...cs) - c + 1;
+    laneEl.style.left = `calc(var(--cell) * ${c})`; laneEl.style.top = `calc(var(--cell) * ${r})`;
+    laneEl.style.width = `calc(var(--cell) * ${w})`; laneEl.style.height = `calc(var(--cell) * ${h})`;
+  }
+  $("left").textContent = `🚗 ${cars.length}`;
+  $("bumps").textContent = T.bumps(bumps);
+}
+
+// ── Play ───────────────────────────────────────────────────────────────────
+// Where each arrow leads from each car: the nearest car that way, one in line counting as nearer than one
+// aside; at the far side, the next (→ ↓) or previous (← ↑) car in reading order. Now and then that leaves
+// a car no arrow leads to: an arrow is then redirected to it, until every car can be reached from every other.
+const reading = (a, b) => midR(a) - midR(b) || midC(a) - midC(b);
+function wayTo(from, k, d) {                     // how far k is in direction d, or Infinity if it isn't that way
+  const r = midR(k) - midR(from), c = midC(k) - midC(from);
+  const along = r * DR[d] + c * DC[d], aside = Math.abs(r * DC[d]) + Math.abs(c * DR[d]);
+  return k === from || along < .4 ? Infinity : along + aside * 2;
+}
+function reachedFrom(k) {
+  const seen = new Set([k]);
+  for (const x of seen) arrows.get(x).forEach(y => seen.add(y));
+  return seen;
+}
+const reachSum = () => cars.reduce((n, k) => n + reachedFrom(k).size, 0);
+function mapArrows() {
+  arrows = new Map();
+  if (cars.length < 2) { cars.forEach(k => arrows.set(k, [])); return; }
+  const line = [...cars].sort(reading), n = line.length;
+  for (const from of cars) arrows.set(from, [0, 1, 2, 3].map(d => {
+    const best = cars.reduce((b, k) => wayTo(from, k, d) < wayTo(from, b, d) ? k : b, from);
+    return best !== from ? best : line[(line.indexOf(from) + (d < 2 ? 1 : n - 1)) % n];
+  }));
+  for (let sum = reachSum(); sum < n * n;) {
+    const from = cars.find(k => reachedFrom(k).size < n), seen = reachedFrom(from), tries = [];
+    for (const k of cars) if (!seen.has(k)) for (const y of seen) for (let d = 0; d < 4; d++)
+      tries.push({ k, y, d, far: Math.min(wayTo(y, k, d), 999) });
+    tries.sort((a, b) => a.far - b.far);
+    const fixed = tries.some(({ k, y, d }) => {
+      const way = arrows.get(y), old = way[d];
+      way[d] = k;
+      const now = reachSum();
+      if (now > sum) { sum = now; return true; }
+      way[d] = old;
+      return false;
+    });
+    if (!fixed) break;
+  }
+}
+function move(d) {
+  if (phase !== "play" || !cursor) return;
+  const next = arrows.get(cursor)[d];
+  if (!next) { playBump(); return; }
+  cursor = next; playTick(); render();
+}
+async function ok() {
+  if (phase !== "play") { restart(); return; }
+  if (!cursor) return;
+  if (busy) { queued = true; return; }           // pressed while a car still drives: done right after
+  const k = cursor, mine = run, { gap, car } = blockerOf(k);
+  busy = true;
+  k.el.classList.add("moving");
+  if (car) await bump(k, gap, car, mine); else await leave(k, mine);
+  if (mine !== run) return;
+  busy = false;
+  render();
+  if (queued) { queued = false; if (phase === "play") ok(); }
+}
+async function leave(k, mine) {
+  cars = cars.filter(o => o !== k);
+  cars.forEach(o => o.el.classList.remove("hint"));
+  mapArrows();
+  row = 0;
+  // the cursor moves on to the nearest car left
+  cursor = cars.reduce((b, o) => { const d = Math.hypot(midR(o) - midR(k), midC(o) - midC(k)); return !b || d < b.d ? { o, d } : b; }, null)?.o || null;
+  k.el.classList.remove("cursor", "hint");
+  render();
+  const far = k.path.length + k.len + 1, ms = 420 + far * 55;
+  playDrive(ms / 1000);
+  await k.el.animate([{ transform: poseOf(k) }, { transform: poseOf(k, far) }], { duration: ms, easing: "cubic-bezier(.5,0,.85,.6)", fill: "forwards" }).finished;
+  k.el.remove();
+  if (mine === run && !cars.length) win();
+}
+async function bump(k, gap, other, mine) {
+  render();
+  const reach = gap + .1, there = 130 + gap * 75;
+  await k.el.animate([{ transform: poseOf(k) }, { transform: poseOf(k, reach) }], { duration: there, easing: "ease-in", fill: "forwards" }).finished;
+  if (mine !== run) return;
+  bumps++; row++;
+  playCrash();
+  flash(T.blocked, "bad");
+  other.el.classList.add("hit");
+  const push = [0, .07, -.05, .03, 0].map(d => ({ translate: `calc(var(--cell) * ${DC[k.dir] * d}) calc(var(--cell) * ${DR[k.dir] * d})` }));
+  other.el.animate(push, { duration: 340 });
+  $("bumps").textContent = T.bumps(bumps);
+  await k.el.animate([{ transform: poseOf(k, reach) }, { transform: poseOf(k, reach), offset: .3 }, { transform: poseOf(k) }], { duration: 420 + gap * 90, easing: "ease-out", fill: "forwards" }).finished;
+  k.el.getAnimations().forEach(a => a.cancel());
+  k.el.classList.remove("moving");
+  setTimeout(() => other.el.classList.remove("hit"), 500);
+  if (mine === run && EASY && row >= 2) {
+    const out = cars.filter(o => !blockerOf(o).car);
+    if (!out.some(o => o.el.classList.contains("hint"))) out[Math.floor(Math.random() * out.length)].el.classList.add("hint");
+    flash(T.hint, "win");
+  }
+}
+function win() {
+  phase = "won"; again = Date.now() + 900;        // a key still held down doesn't start the next one
+  const text = bumps ? T.youWin : T.perfect;
+  setStatus(text + " 🎉", "win"); playWin(); speak(text + ".");
+  const mine = run;
+  setTimeout(() => { if (mine === run) { setStatus(T.pressAgain, "idle"); speak(T.pressAgain + "."); } }, 3200);
+}
+function restart() { if (Date.now() >= again) newGame(); }
+
+function newGame() {
+  ensureTTS();
+  run++;
+  clearTimeout(flashTimer);
+  lotEl.querySelectorAll(".car").forEach(el => el.remove());
+  cars = buildLot();
+  let last = "";
+  cars.forEach(k => { do k.paint = PAINT[Math.floor(Math.random() * PAINT.length)]; while (k.paint === last); last = k.paint; place(k); });
+  mapArrows();
+  bumps = row = 0; busy = queued = false; phase = "play";
+  cursor = cars.reduce((b, o) => Math.hypot(midR(o) - ROWS / 2, midC(o) - COLS / 2) < Math.hypot(midR(b) - ROWS / 2, midC(b) - COLS / 2) ? o : b);
+  setStatus(T.yourTurn, "your-turn");
+  render();
+  speak(TV.start);
+}
+$("board").addEventListener("click", () => { unlockAudio(); if (phase !== "play") restart(); });
+
+function back() { window.parent.postMessage({ type: "elda_back" }, "*"); }
+
+// ── Keyboard ───────────────────────────────────────────────────────────────
+document.addEventListener("keydown", e => {
+  unlockAudio(); ensureTTS();
+  if (e.key === "Escape" || e.key === "Backspace") { e.preventDefault(); back(); return; }
+  if (phase !== "play") { if (!e.repeat) restart(); return; }
+  switch (e.key) {
+    case "ArrowLeft":  e.preventDefault(); move(2); break;
+    case "ArrowRight": e.preventDefault(); move(0); break;
+    case "ArrowUp":    e.preventDefault(); move(3); break;
+    case "ArrowDown":  e.preventDefault(); move(1); break;
+    case "Enter":
+    case " ":          e.preventDefault(); if (!e.repeat) ok(); break;
+  }
+});
+
+// ── Gamepad (and Elda's IR remote, which EldaTV presents as a gamepad) ─────────
+// A: drive out, B: Back
+function eldaPad() {
+  const pads = [...(navigator.getGamepads?.() || [])].filter(p => p && p.connected);
+  if (pads.length <= 1) return pads[0] || null;
+  const n = Math.max(...pads.map(p => p.buttons.length));
+  return {
+    buttons: Array.from({ length: n }, (_, i) => ({ pressed: pads.some(p => p.buttons[i]?.pressed) })),
+    axes: [0, 1].map(a => pads.reduce((v, p) => Math.abs(p.axes[a] || 0) > Math.abs(v) ? p.axes[a] : v, 0)),
+  };
+}
+let _gpPrev = [];
+function pollGamepad() {
+  const gp = eldaPad();
+  if (gp) {
+    unlockAudio();
+    const hit = i => gp.buttons[i]?.pressed && !_gpPrev[i];
+    const L = hit(14) || (gp.axes[0] < -.5 && !_gpPrev.axL), R = hit(15) || (gp.axes[0] > .5 && !_gpPrev.axR);
+    const U = hit(12) || (gp.axes[1] < -.5 && !_gpPrev.axU), D = hit(13) || (gp.axes[1] > .5 && !_gpPrev.axD);
+    if (hit(1) || hit(9)) back();
+    else if (phase !== "play") { if (L || R || U || D || hit(0) || hit(2) || hit(3)) restart(); }
+    else {
+      if (L) move(2);
+      if (R) move(0);
+      if (U) move(3);
+      if (D) move(1);
+      if (hit(0)) ok();
+    }
+    _gpPrev = gp.buttons.map(b => b.pressed);
+    _gpPrev.axL = gp.axes[0] < -.5; _gpPrev.axR = gp.axes[0] > .5;
+    _gpPrev.axU = gp.axes[1] < -.5; _gpPrev.axD = gp.axes[1] > .5;
+  }
+  requestAnimationFrame(pollGamepad);
+}
+requestAnimationFrame(pollGamepad);
+
+// ── Start ──────────────────────────────────────────────────────────────────
+newGame();
+</script>
+</body>
+</html>

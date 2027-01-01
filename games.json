@@ -1044,5 +1044,57 @@
         ]
       }
     ]
+  },
+  {
+    "id": "parking",
+    "label": "Full Car Park",
+    "labels": {
+      "en": "Full Car Park",
+      "fr": "Le parking complet",
+      "nl": "De volle parking"
+    },
+    "description": {
+      "en": "The car park is full! Find the right order to drive every car out without bumping into another.",
+      "fr": "Le parking est complet ! Trouvez le bon ordre pour faire sortir toutes les voitures sans choc.",
+      "nl": "De parking is vol! Zoek de juiste volgorde om alle auto's te laten wegrijden zonder te botsen."
+    },
+    "thumbnail": "parking/thumbnail.svg",
+    "options": [
+      {
+        "param": "level",
+        "label": {
+          "en": "Difficulty",
+          "fr": "Difficulté",
+          "nl": "Moeilijkheid"
+        },
+        "default": "easy",
+        "choices": [
+          {
+            "value": "easy",
+            "label": {
+              "en": "Easy: 10 cars, with help",
+              "fr": "Facile : 10 voitures, avec aide",
+              "nl": "Makkelijk: 10 auto's, met hulp"
+            }
+          },
+          {
+            "value": "normal",
+            "label": {
+              "en": "Normal: 18 cars",
+              "fr": "Normal : 18 voitures",
+              "nl": "Normaal: 18 auto's"
+            }
+          },
+          {
+            "value": "hard",
+            "label": {
+              "en": "Hard: 30 cars",
+              "fr": "Difficile : 30 voitures",
+              "nl": "Moeilijk: 30 auto's"
+            }
+          }
+        ]
+      }
+    ]
   }
 ]

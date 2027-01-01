@@ -3,7 +3,7 @@
 All twenty single-player games (`simon/index.html`, `tictactoe/index.html`, `connect4/index.html`,
 `memory/index.html`, `breakout/index.html`, `tetris/index.html`, `puzzle/index.html`,
 `code/index.html`, `naval/index.html`, `sudoku/index.html`, `words/index.html`,
-`eights/index.html`, `mines/index.html`, `peaks/index.html`, `pingpong/index.html`, `snake/index.html`, `hedgehog/index.html`, `duck/index.html`, `monkey/index.html` and `hare/index.html`) accept the following
+`eights/index.html`, `mines/index.html`, `peaks/index.html`, `pingpong/index.html`, `snake/index.html`, `hedgehog/index.html`, `duck/index.html`, `monkey/index.html`, `hare/index.html` and `parking/index.html`) accept the following
 query-string parameters. Parameters can be combined freely, e.g.:
 
     memory/index.html?lang=fr&voice=0&pairs=4
@@ -345,3 +345,19 @@ drawn in code.
 | Parameter | Value | Effect |
 |-----------|-------|--------|
 | `level`   | `easy` *(default)* / `normal` / `hard` | speed, gaps, jump and lives (easy 200 → 290 px/s, slow floaty jump of 1.25 s, no birds, 5 lives; normal 280 → 410, 0.92 s jump, birds, 3 lives; hard 340 → 500, 0.8 s jump, more birds and double logs, 3 lives) |
+
+---
+
+### Full Car Park-specific behaviour
+
+"Le parking complet" (fr) / "De volle parking" (nl). Cars stand in all directions; each one drives only
+straight ahead, the way the arrow on its roof points. Choose a car with ← → ↑ ↓ (classic remote only)
+and press OK: with a clear way ahead it leaves, otherwise it bumps into the car in the way (framed in
+red), honks and goes back. There is no time limit and the game can't be lost: every car park is built
+backwards, so it can always be emptied, and a car that leaves only makes room, so no choice gets the
+player stuck. Bumps are counted; none at all is a perfect game. An arrow goes to the nearest car that
+way; where that would leave a car out of reach, an arrow is redirected to it. Everything is drawn in code.
+
+| Parameter | Value | Effect |
+|-----------|-------|--------|
+| `level`   | `easy` *(default)* / `normal` / `hard` | 10 cars on 8 × 6, 18 on 10 × 7 or 30 on 13 × 8; on easy the way ahead of the chosen car is lit, and after two bumps in a row a car that can leave gets a green frame |
